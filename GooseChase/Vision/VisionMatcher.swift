@@ -45,6 +45,42 @@ nonisolated enum VisionMatcher {
         return Double((weak - d) / (weak - strong))
     }
 
+    /// Suggests a per-checkpoint clear threshold from the reference photos' own pairwise
+    /// feature-print spread — "how different can genuine photos of this object look." Needs
+    /// at least 2 reference prints; nil otherwise. Pure/testable via the distances overload.
+    ///
+    /// Off by default (MatchPolicy.usePerCheckpointThresholds): this is a starting heuristic,
+    /// not a tuned value — the evaluation harness (docs/phase1/EVAL.md) is what decides
+    /// whether using it actually helps before anyone turns it on.
+    static func suggestedClearThreshold(forReferencePrints referencePrints: [Data]) -> Double? {
+        let prints = referencePrints.compactMap {
+            try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: $0)
+        }
+        guard prints.count >= 2 else { return nil }
+        var distances: [Float] = []
+        for i in 0..<prints.count {
+            for j in (i + 1)..<prints.count {
+                var d: Float = 0
+                if (try? prints[i].computeDistance(&d, to: prints[j])) != nil {
+                    distances.append(d)
+                }
+            }
+        }
+        return suggestedClearThreshold(forPairwiseDistances: distances)
+    }
+
+    /// The distances-only half of the above, so the math can be unit-tested without needing
+    /// real Vision feature prints.
+    static func suggestedClearThreshold(forPairwiseDistances distances: [Float],
+                                         strong: Float = 0.45, weak: Float = 1.0) -> Double? {
+        guard let maxSpread = distances.max() else { return nil }
+        // A live photo this different from the reference photos still ought to clear, since
+        // that's how different two genuine photos of the right object were from each other.
+        // Leave a small margin, and keep the result in a sane range either way.
+        let spreadScore = score(forDistance: maxSpread, strong: strong, weak: weak)
+        return min(0.9, max(0.5, spreadScore - 0.05))
+    }
+
     // MARK: - Private
 
     private static func featurePrint(for image: UIImage) throws -> VNFeaturePrintObservation {

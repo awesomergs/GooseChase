@@ -154,6 +154,11 @@ struct CheckpointEditorView: View {
                 if checkpoint.thumbnail == nil {
                     checkpoint.thumbnail = downsizedJPEG(image)
                 }
+                // Phase 1 step 3: recompute the suggested per-checkpoint threshold. Only used
+                // when MatchPolicy.usePerCheckpointThresholds is on (off by default).
+                checkpoint.suggestedClearThreshold = VisionMatcher.suggestedClearThreshold(
+                    forReferencePrints: checkpoint.referencePrints
+                )
             } catch {
                 errorMessage = "Couldn't process photo — try again."
                 print("⚠️ VisionMatcher.makeReferencePrint failed: \(error)")

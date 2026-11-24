@@ -24,6 +24,8 @@ nonisolated struct CheckpointPackage: Codable, Sendable, Hashable {
     var referencePrints: [Data]
     var thumbnail: Data?
     var targetLabel: String?
+    /// Phase 1 step 3. Optional so older (formatVersion 1) packages decode fine without it.
+    var suggestedClearThreshold: Double?
     var latitude: Double?
     var longitude: Double?
     var radiusMeters: Double

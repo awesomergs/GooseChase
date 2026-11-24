@@ -57,6 +57,11 @@ final class Checkpoint {
     @Attribute(.externalStorage) var thumbnail: Data?
     /// Vision classification label to look for (object), e.g. "bicycle".
     var targetLabel: String?
+    /// Phase 1 step 3: a per-checkpoint clear threshold suggested from the reference photos'
+    /// own spread (VisionMatcher.suggestedClearThreshold), recomputed whenever a reference
+    /// photo is added. Only used when MatchPolicy.usePerCheckpointThresholds is on (off by
+    /// default); nil until there are at least 2 reference prints.
+    var suggestedClearThreshold: Double?
     var hunt: Hunt?
 
     // MARK: Location (optional; a checkpoint without coordinates is camera-only)

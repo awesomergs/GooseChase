@@ -113,6 +113,7 @@ struct MatchingEvaluationTests {
             #expect(report.contains("test-object"))
             #expect(report.contains("Confusion"))
             #expect(report.contains("Threshold sweep"))
+            #expect(report.contains("Per-checkpoint threshold mode"))
         } else {
             // This runtime can't execute Vision at all (see `visionIsAvailable`'s doc comment) —
             // confirm the harness explains that gracefully instead of asserting numbers it had
@@ -173,6 +174,9 @@ struct MatchingEvaluationTests {
 
         var attempts: [Attempt] = []
         var skippedObjects: [String] = []
+        /// Phase 1 step 3: each object's own suggested threshold, from its reference photos'
+        /// pairwise spread — used only in the report's "per-checkpoint mode" section.
+        var perObjectThreshold: [String: Double] = [:]
 
         for dir in objectDirs {
             let object = dir.lastPathComponent
@@ -187,6 +191,9 @@ struct MatchingEvaluationTests {
             guard referencePrints.count >= 2 else {
                 skippedObjects.append("\(object) (couldn't process reference photos)")
                 continue
+            }
+            if let suggested = VisionMatcher.suggestedClearThreshold(forReferencePrints: referencePrints) {
+                perObjectThreshold[object] = suggested
             }
 
             for image in images(in: dir.appendingPathComponent("positive")) {
@@ -207,7 +214,7 @@ struct MatchingEvaluationTests {
             return
         }
 
-        let report = makeReport(attempts: attempts, skippedObjects: skippedObjects)
+        let report = makeReport(attempts: attempts, skippedObjects: skippedObjects, perObjectThreshold: perObjectThreshold)
         try fm.createDirectory(at: reportURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try report.write(to: reportURL, atomically: true, encoding: .utf8)
     }
@@ -233,9 +240,15 @@ struct MatchingEvaluationTests {
     }
 
     private static func confusion(for attempts: [Attempt], threshold: Double) -> Confusion {
+        confusion(for: attempts) { _ in threshold }
+    }
+
+    /// Per-checkpoint mode: each attempt is judged against its own object's threshold (falling
+    /// back to the global default for any object with no suggestion yet).
+    private static func confusion(for attempts: [Attempt], thresholdForObject: (String) -> Double) -> Confusion {
         var c = Confusion()
         for a in attempts {
-            let cleared = a.score >= threshold
+            let cleared = a.score >= thresholdForObject(a.object)
             switch (a.expected, cleared) {
             case (true, true): c.truePositive += 1
             case (true, false): c.falseNegative += 1
@@ -277,10 +290,11 @@ struct MatchingEvaluationTests {
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    private static func makeReport(attempts: [Attempt], skippedObjects: [String]) -> String {
+    private static func makeReport(attempts: [Attempt], skippedObjects: [String], perObjectThreshold: [String: Double] = [:]) -> String {
         let objects = Array(Set(attempts.map(\.object))).sorted()
         let overallDefault = confusion(for: attempts, threshold: MatchPolicy.default.clearThreshold)
         let (recommended, recommendedConfusion) = recommendedThreshold(attempts: attempts)
+        let perCheckpointConfusion = confusion(for: attempts) { perObjectThreshold[$0] ?? MatchPolicy.default.clearThreshold }
 
         var lines: [String] = []
         lines.append("# Phase 1 · Matching evaluation")
@@ -308,6 +322,22 @@ struct MatchingEvaluationTests {
         lines.append("")
         lines.append(confusionTable(recommendedConfusion))
         lines.append("")
+        lines.append("## Per-checkpoint threshold mode (MatchPolicy.usePerCheckpointThresholds)")
+        lines.append("")
+        if perObjectThreshold.isEmpty {
+            lines.append("No object had ≥2 reference photos to suggest a threshold from.")
+        } else {
+            lines.append("Each object judged against its own suggested threshold (`VisionMatcher.suggestedClearThreshold`), global default for any object without one. Compare against \"Current default\" above — this mode is only worth turning on if it's a clear improvement.")
+            lines.append("")
+            lines.append(confusionTable(perCheckpointConfusion))
+            lines.append("")
+            lines.append("| Object | Suggested threshold |")
+            lines.append("|---|---|")
+            for object in objects {
+                lines.append("| \(object) | \(perObjectThreshold[object].map(format) ?? "— (global default)") |")
+            }
+        }
+        lines.append("")
         lines.append("## Per-object breakdown (at the current default threshold)")
         lines.append("")
         lines.append("| Object | Positives | Positives cleared | Negatives | Negatives (wrongly) cleared |")
@@ -325,13 +355,14 @@ struct MatchingEvaluationTests {
 
     private static func confusionTable(_ c: Confusion) -> String {
         """
+        Confusion: \(c.truePositive) true positive, \(c.falsePositive) false positive, \(c.trueNegative) true negative, \(c.falseNegative) false negative.
+
         | Metric | Value |
         |---|---|
         | Precision | \(percent(c.precision)) |
         | Recall | \(percent(c.recall)) |
         | False-accept rate | \(percent(c.falseAcceptRate)) |
         | False-reject rate | \(percent(c.falseRejectRate)) |
-        | True positive / false positive / true negative / false negative | \(c.truePositive) / \(c.falsePositive) / \(c.trueNegative) / \(c.falseNegative) |
         """
     }
 
