@@ -40,7 +40,7 @@ struct CameraVerificationTests {
 
     @Test("the bug: .object is never blocked, even with zero reference prints")
     func objectIsNeverBlocked() {
-        let camera = CameraCaptureView(verification: .object) { _ in }
+        let camera = CameraCaptureView(verification: .object(targetLabel: "ball")) { _ in }
         #expect(camera.isBlocked == false)
         #expect(camera.referencePrintsForMatching == nil)
     }

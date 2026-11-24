@@ -93,7 +93,7 @@ nonisolated final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleB
     }
 
     // Both live and still comparisons run on the same serial queue, never concurrently.
-    func matchScore(references: [Data], rotationAngle: CGFloat, photo: Data? = nil) async throws -> Double? {
+    func matchScore(references: [Data], rotationAngle: CGFloat, photo: Data? = nil, policy: MatchPolicy = .default) async throws -> Double? {
         try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 do {
@@ -116,7 +116,7 @@ nonisolated final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleB
                             let quadrant = (Int((rotationAngle / 90).rounded()) % 4 + 4) % 4
                             image = UIImage(cgImage: cgImage, scale: 1, orientation: orientations[quadrant])
                         }
-                        let raw = VisionMatcher.score(forDistance: try VisionMatcher.bestDistance(from: image, to: references))
+                        let raw = try MatchPipeline.evaluateExactMatch(photo: image, referencePrints: references, policy: policy).score
                         // Still photos (the final check) use their own score; live frames are smoothed.
                         guard photo == nil else { return raw }
                         self.recentScores.append(raw)

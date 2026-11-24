@@ -19,13 +19,15 @@ struct CameraCaptureView: View {
         /// Object checkpoints never have reference prints to match against, so unlike an
         /// empty exactMatch array this never blocks verification. Until Vision classification
         /// lands as a second signal (Phase 1 step 4), any captured photo clears it.
-        case object
+        case object(targetLabel: String)
     }
 
     var title: String = "Reference photo"
     var message: String = "Frame the object, then take a photo."
     /// nil keeps plain reference-photo capture (no scoring, any photo succeeds).
     var verification: VerificationMode? = nil
+    /// Tuning knobs for exactMatch scoring. `.default` reproduces Phase 0's behavior exactly.
+    var policy: MatchPolicy = .default
     let onCaptured: (UIImage) -> Void
 
     /// Reference prints to score live/still photos against, or nil when there's nothing to
@@ -64,10 +66,6 @@ struct CameraCaptureView: View {
     @State private var didClear = false
     @State private var errorFeedback = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    // Starting threshold: 85% (distance <= 0.5325 with the helper defaults).
-    // Tune with at least five real objects; this is not yet venue-calibrated.
-    private let matchThreshold = 0.85
 
     var body: some View {
         ZStack {
@@ -202,14 +200,14 @@ struct CameraCaptureView: View {
             let started = ContinuousClock.now
             if isVisible, isReady, scenePhase == .active, !isCapturing {
                 do {
-                    let score = try await camera.matchScore(references: references, rotationAngle: rotationAngle)
+                    let score = try await camera.matchScore(references: references, rotationAngle: rotationAngle, policy: policy)
                     guard !Task.isCancelled, generation == request, isVisible, isReady,
                           scenePhase == .active, !didClear else { return }
                     if !isCapturing {
                         matchScore = score ?? 0
                         let now = ContinuousClock.now
                         // A missing frame or long gap cannot count toward a continuous hold.
-                        if score != nil, matchScore >= matchThreshold {
+                        if score != nil, matchScore >= policy.clearThreshold {
                             if let lastMatchTime, lastMatchTime.duration(to: now) > .milliseconds(400) {
                                 matchingSince = nil
                             }
@@ -298,16 +296,22 @@ struct CameraCaptureView: View {
                     throw CameraSession.CameraError.captureFailed
                 }
                 if let references = referencePrintsForMatching {
-                    let score = try await camera.matchScore(references: references, rotationAngle: angle, photo: data) ?? 0
+                    let score = try await camera.matchScore(references: references, rotationAngle: angle, photo: data, policy: policy) ?? 0
                     guard isVisible, scenePhase == .active, generation == request, !didClear else { return }
                     matchScore = score
-                    guard score >= matchThreshold else {
+                    guard score >= policy.clearThreshold else {
                         isCapturing = false
                         status = "Not quite. Try another angle."
                         errorFeedback += 1
                         return
                     }
                     didClear = true
+                } else if case .object(let targetLabel) = verification {
+                    // Interim behavior (Phase 1 step 1 fix): no classification signal yet,
+                    // so any captured photo clears an object checkpoint.
+                    if MatchPipeline.evaluateObject(photo: image, targetLabel: targetLabel, policy: policy).cleared {
+                        didClear = true
+                    }
                 }
                 lastPhoto = image
                 isCapturing = false
