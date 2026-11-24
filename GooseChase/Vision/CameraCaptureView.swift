@@ -10,11 +10,37 @@ import UIKit
 /// Stays open for additional photos; the caller may dismiss from onCaptured.
 /// Close/cancellation never calls onCaptured. Images are not saved to Photos.
 struct CameraCaptureView: View {
+    /// What this capture should verify against.
+    enum VerificationMode {
+        /// Feature-print matching against the creator's reference photos (today's default
+        /// behavior, unchanged). An empty array blocks verification — the creator hasn't
+        /// added reference photos yet.
+        case exactMatch(referencePrints: [Data])
+        /// Object checkpoints never have reference prints to match against, so unlike an
+        /// empty exactMatch array this never blocks verification. Until Vision classification
+        /// lands as a second signal (Phase 1 step 4), any captured photo clears it.
+        case object
+    }
+
     var title: String = "Reference photo"
     var message: String = "Frame the object, then take a photo."
-    // nil keeps reference-photo capture unchanged; an empty array blocks verification.
-    var referencePrints: [Data]? = nil
+    /// nil keeps plain reference-photo capture (no scoring, any photo succeeds).
+    var verification: VerificationMode? = nil
     let onCaptured: (UIImage) -> Void
+
+    /// Reference prints to score live/still photos against, or nil when there's nothing to
+    /// score (plain capture, or an object checkpoint awaiting classification support).
+    var referencePrintsForMatching: [Data]? {
+        if case .exactMatch(let prints) = verification { return prints }
+        return nil
+    }
+
+    /// True only for an exactMatch checkpoint with no reference photos yet — never for object
+    /// checkpoints, which have no reference photos by design.
+    var isBlocked: Bool {
+        if case .exactMatch(let prints) = verification { return prints.isEmpty }
+        return false
+    }
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -82,16 +108,16 @@ struct CameraCaptureView: View {
                         .frame(height: 100)
                         .accessibilityLabel("Last captured photo")
                 }
-                Text(referencePrints?.isEmpty == true ? "Reference photos needed" : (isReady ? message : status))
+                Text(isBlocked ? "Reference photos needed" : (isReady ? message : status))
                     .font(.subheadline)
                     .multilineTextAlignment(.center)
                 if isReady, !status.isEmpty {
                     Text(status).font(.caption)
                 }
-                if referencePrints != nil {
+                if referencePrintsForMatching != nil {
                     Text("Match \(matchScore, format: .percent.precision(.fractionLength(0)))")
                         .font(.headline)
-                    if referencePrints?.isEmpty == true {
+                    if isBlocked {
                         Text("Add reference photos to this checkpoint before verifying.")
                             .font(.subheadline)
                     }
@@ -99,7 +125,7 @@ struct CameraCaptureView: View {
                 Button {
                     capturePhoto()
                 } label: {
-                    if referencePrints != nil {
+                    if referencePrintsForMatching != nil {
                         ZStack {
                             Circle().stroke(.gray, lineWidth: 6)
                             Circle().trim(from: 0, to: matchScore)
@@ -123,7 +149,7 @@ struct CameraCaptureView: View {
                 .foregroundStyle(Brand.ink)
                 .buttonStyle(.borderedProminent)
                 .accessibilityLabel(isCapturing ? "Verifying photo" : "Take photo")
-                .disabled(!isReady || isCapturing || scenePhase != .active || didClear || referencePrints?.isEmpty == true)
+                .disabled(!isReady || isCapturing || scenePhase != .active || didClear || isBlocked)
             }
             .padding()
             .background(.black.opacity(reduceTransparency ? 1 : 0.8))
@@ -170,7 +196,7 @@ struct CameraCaptureView: View {
         matchingSince = nil
         lastMatchTime = nil
         matchScore = 0
-        guard let references = referencePrints, !references.isEmpty else { return }
+        guard let references = referencePrintsForMatching, !references.isEmpty else { return }
         let request = generation
         while !Task.isCancelled, generation == request, !didClear {
             let started = ContinuousClock.now
@@ -259,7 +285,7 @@ struct CameraCaptureView: View {
     }
 
     private func capturePhoto() {
-        guard isReady, !isCapturing, !didClear, referencePrints?.isEmpty != true else { return }
+        guard isReady, !isCapturing, !didClear, !isBlocked else { return }
         matchingSince = nil
         isCapturing = true
         let request = generation
@@ -271,7 +297,7 @@ struct CameraCaptureView: View {
                 guard let image = UIImage(data: data) else {
                     throw CameraSession.CameraError.captureFailed
                 }
-                if let references = referencePrints {
+                if let references = referencePrintsForMatching {
                     let score = try await camera.matchScore(references: references, rotationAngle: angle, photo: data) ?? 0
                     guard isVisible, scenePhase == .active, generation == request, !didClear else { return }
                     matchScore = score

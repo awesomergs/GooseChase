@@ -12,9 +12,16 @@ struct VerifyCameraView: View {
         CameraCaptureView(
             title: checkpoint.clue,
             message: "Frame the object and hold steady.",
-            referencePrints: checkpoint.referencePrints
+            verification: verificationMode
         ) { _ in
             onCleared()
+        }
+    }
+
+    var verificationMode: CameraCaptureView.VerificationMode {
+        switch checkpoint.kind {
+        case .exactMatch: .exactMatch(referencePrints: checkpoint.referencePrints)
+        case .object: .object
         }
     }
 }
