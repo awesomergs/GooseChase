@@ -136,7 +136,7 @@ nonisolated enum VisionMatcher {
     enum MatchError: Error { case noImage, noResult }
 }
 
-private extension UIImage {
+extension UIImage {
     nonisolated var cgOrientation: CGImagePropertyOrientation {
         switch imageOrientation {
         case .up: .up

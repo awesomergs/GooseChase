@@ -14,6 +14,8 @@ struct CheckpointEditorView: View {
     @State private var isProcessing = false
     @State private var errorMessage: String?
     @State private var showingPicker = false
+    /// Advisory-only feedback (Phase 1 step 5) on the most recently added reference photo.
+    @State private var qualityWarnings: [ReferencePhotoQuality.Warning] = []
 
     @FocusState private var isEditingText: Bool
 
@@ -93,6 +95,18 @@ struct CheckpointEditorView: View {
                         .foregroundStyle(.red)
                 }
 
+                // Advisory-only photo-quality feedback (Phase 1 step 5): never blocks saving.
+                if !qualityWarnings.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(Array(qualityWarnings.enumerated()), id: \.offset) { _, warning in
+                            Label(warning.message, systemImage: warning.symbol)
+                                .font(.subheadline)
+                                .foregroundStyle(Brand.warning)
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+
             } header: {
                 Text("02 · Add reference photos")
             } footer: {
@@ -139,6 +153,7 @@ struct CheckpointEditorView: View {
     private func handlePickedImage(_ image: UIImage) {
         isProcessing = true
         errorMessage = nil
+        qualityWarnings = []
 
         Task {
             defer { isProcessing = false }
@@ -152,6 +167,13 @@ struct CheckpointEditorView: View {
                 let newLabels = (try? await Task.detached {
                     try VisionMatcher.classify(image)
                 }.value) ?? []
+                // Phase 1 step 5: advisory-only quality checks, against the prints saved so
+                // far (before this one is added) so a near-duplicate check has something to
+                // compare against. Never blocks saving.
+                let existingPrints = checkpoint.referencePrints
+                let newWarnings = await Task.detached {
+                    ReferencePhotoQuality.warnings(for: image, existingReferencePrints: existingPrints)
+                }.value
 
                 // Back on the main actor: mutate SwiftData model and local state.
                 checkpoint.referencePrints.append(printData)
@@ -172,6 +194,7 @@ struct CheckpointEditorView: View {
                     mergedLabels.append(label)
                 }
                 checkpoint.referenceLabels = Array(mergedLabels.prefix(15))
+                qualityWarnings = newWarnings
             } catch {
                 errorMessage = "Couldn't process photo — try again."
                 print("⚠️ VisionMatcher.makeReferencePrint failed: \(error)")
