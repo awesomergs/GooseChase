@@ -30,12 +30,14 @@ struct CameraVerificationTests {
     func exactMatchChecksVerificationMode() {
         let cp = Checkpoint(order: 0, clue: "Find the blue cup", kind: .exactMatch)
         cp.referencePrints = [Data([0x01, 0x02])]
+        cp.referenceLabels = ["mug"]
         let view = VerifyCameraView(checkpoint: cp, onCleared: {})
-        guard case .exactMatch(let prints) = view.verificationMode else {
+        guard case .exactMatch(let prints, let labels) = view.verificationMode else {
             Issue.record("expected .exactMatch, got \(view.verificationMode)")
             return
         }
         #expect(prints == cp.referencePrints)
+        #expect(labels == cp.referenceLabels)
     }
 
     @Test("the bug: .object is never blocked, even with zero reference prints")
@@ -47,14 +49,14 @@ struct CameraVerificationTests {
 
     @Test("exactMatch with no reference prints yet is still blocked (unchanged, intentional)")
     func exactMatchWithNoPrintsIsStillBlocked() {
-        let camera = CameraCaptureView(verification: .exactMatch(referencePrints: [])) { _ in }
+        let camera = CameraCaptureView(verification: .exactMatch(referencePrints: [], referenceLabels: [])) { _ in }
         #expect(camera.isBlocked == true)
     }
 
     @Test("exactMatch with reference prints is never blocked and scores against them")
     func exactMatchWithPrintsIsNotBlocked() {
         let prints = [Data([0x01]), Data([0x02])]
-        let camera = CameraCaptureView(verification: .exactMatch(referencePrints: prints)) { _ in }
+        let camera = CameraCaptureView(verification: .exactMatch(referencePrints: prints, referenceLabels: [])) { _ in }
         #expect(camera.isBlocked == false)
         #expect(camera.referencePrintsForMatching == prints)
     }

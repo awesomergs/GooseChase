@@ -10,7 +10,7 @@ extension HuntPackage {
     /// Flatten a SwiftData Hunt into the wire-format package.
     init(hunt: Hunt) {
         self.init(
-            formatVersion: 2,   // adds CheckpointPackage.suggestedClearThreshold (Phase 1 step 3)
+            formatVersion: 3,   // adds suggestedClearThreshold (step 3) and referenceLabels (step 4)
             shareID: hunt.shareID,
             title: hunt.title,
             hostName: hunt.hostName,
@@ -23,6 +23,7 @@ extension HuntPackage {
                     thumbnail: cp.thumbnail,
                     targetLabel: cp.targetLabel,
                     suggestedClearThreshold: cp.suggestedClearThreshold,
+                    referenceLabels: cp.referenceLabels,
                     latitude: cp.latitude,
                     longitude: cp.longitude,
                     radiusMeters: cp.radiusMeters,
@@ -74,6 +75,7 @@ private func makeCheckpoint(from pkg: CheckpointPackage, context: ModelContext) 
     cp.thumbnail = pkg.thumbnail
     cp.targetLabel = pkg.targetLabel
     cp.suggestedClearThreshold = pkg.suggestedClearThreshold
+    cp.referenceLabels = pkg.referenceLabels ?? []
     cp.latitude = pkg.latitude
     cp.longitude = pkg.longitude
     cp.radiusMeters = pkg.radiusMeters

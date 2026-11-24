@@ -24,7 +24,7 @@ struct VerifyCameraView: View {
 
     var verificationMode: CameraCaptureView.VerificationMode {
         switch checkpoint.kind {
-        case .exactMatch: .exactMatch(referencePrints: checkpoint.referencePrints)
+        case .exactMatch: .exactMatch(referencePrints: checkpoint.referencePrints, referenceLabels: checkpoint.referenceLabels)
         case .object: .object(targetLabel: checkpoint.targetLabel ?? "")
         }
     }

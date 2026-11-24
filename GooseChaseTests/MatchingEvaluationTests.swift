@@ -22,6 +22,9 @@ struct MatchingEvaluationTests {
         let expected: Bool   // true = positive (same object, should clear); false = negative
         let distance: Float
         let score: Double
+        /// Phase 1 step 4: whether this attempt clears with MatchPolicy.useClassificationSignal
+        /// on (score AND label overlap both required). nil if classification couldn't run.
+        let clearedWithClassification: Bool?
     }
 
     struct Confusion {
@@ -114,6 +117,7 @@ struct MatchingEvaluationTests {
             #expect(report.contains("Confusion"))
             #expect(report.contains("Threshold sweep"))
             #expect(report.contains("Per-checkpoint threshold mode"))
+            #expect(report.contains("Classification signal mode"))
         } else {
             // This runtime can't execute Vision at all (see `visionIsAvailable`'s doc comment) —
             // confirm the harness explains that gracefully instead of asserting numbers it had
@@ -195,14 +199,27 @@ struct MatchingEvaluationTests {
             if let suggested = VisionMatcher.suggestedClearThreshold(forReferencePrints: referencePrints) {
                 perObjectThreshold[object] = suggested
             }
+            // Phase 1 step 4: labels from the reference photos, same merge as CheckpointEditorView,
+            // used only for this report's classification-signal section.
+            let referenceLabels = referenceImages
+                .compactMap { refImage in try? withVisionRetry { try VisionMatcher.classify(refImage) } }
+                .flatMap { labels in labels.filter { $0.confidence >= 0.1 }.map(\.label) }
+            var classificationPolicy = MatchPolicy.default
+            classificationPolicy.useClassificationSignal = true
 
             for image in images(in: dir.appendingPathComponent("positive")) {
                 guard let result = try? withVisionRetry({ try MatchPipeline.evaluateExactMatch(photo: image, referencePrints: referencePrints) }) else { continue }
-                attempts.append(Attempt(object: object, expected: true, distance: result.distance, score: result.score))
+                let withClassification = try? withVisionRetry {
+                    try MatchPipeline.evaluateExactMatch(photo: image, referencePrints: referencePrints, referenceLabels: referenceLabels, policy: classificationPolicy)
+                }
+                attempts.append(Attempt(object: object, expected: true, distance: result.distance, score: result.score, clearedWithClassification: withClassification?.cleared))
             }
             for image in images(in: dir.appendingPathComponent("negative")) {
                 guard let result = try? withVisionRetry({ try MatchPipeline.evaluateExactMatch(photo: image, referencePrints: referencePrints) }) else { continue }
-                attempts.append(Attempt(object: object, expected: false, distance: result.distance, score: result.score))
+                let withClassification = try? withVisionRetry {
+                    try MatchPipeline.evaluateExactMatch(photo: image, referencePrints: referencePrints, referenceLabels: referenceLabels, policy: classificationPolicy)
+                }
+                attempts.append(Attempt(object: object, expected: false, distance: result.distance, score: result.score, clearedWithClassification: withClassification?.cleared))
             }
         }
 
@@ -249,6 +266,23 @@ struct MatchingEvaluationTests {
         var c = Confusion()
         for a in attempts {
             let cleared = a.score >= thresholdForObject(a.object)
+            switch (a.expected, cleared) {
+            case (true, true): c.truePositive += 1
+            case (true, false): c.falseNegative += 1
+            case (false, true): c.falsePositive += 1
+            case (false, false): c.trueNegative += 1
+            }
+        }
+        return c
+    }
+
+    /// Classification-signal mode: uses each attempt's already-computed decision directly
+    /// (classification changes *whether* it clears, not just a threshold to re-apply).
+    /// Attempts where classification couldn't run are excluded.
+    private static func classificationConfusion(for attempts: [Attempt]) -> Confusion {
+        var c = Confusion()
+        for a in attempts {
+            guard let cleared = a.clearedWithClassification else { continue }
             switch (a.expected, cleared) {
             case (true, true): c.truePositive += 1
             case (true, false): c.falseNegative += 1
@@ -336,6 +370,17 @@ struct MatchingEvaluationTests {
             for object in objects {
                 lines.append("| \(object) | \(perObjectThreshold[object].map(format) ?? "— (global default)") |")
             }
+        }
+        lines.append("")
+        lines.append("## Classification signal mode (MatchPolicy.useClassificationSignal)")
+        lines.append("")
+        let classificationAttempts = attempts.filter { $0.clearedWithClassification != nil }
+        if classificationAttempts.isEmpty {
+            lines.append("Classification couldn't run for any attempt in this environment.")
+        } else {
+            lines.append("Requires both the default score *and* a classification label overlap to clear. Compare against \"Current default\" above.")
+            lines.append("")
+            lines.append(confusionTable(classificationConfusion(for: classificationAttempts)))
         }
         lines.append("")
         lines.append("## Per-object breakdown (at the current default threshold)")

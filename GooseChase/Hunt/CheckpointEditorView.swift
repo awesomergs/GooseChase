@@ -147,6 +147,11 @@ struct CheckpointEditorView: View {
                 let printData = try await Task.detached {
                     try VisionMatcher.makeReferencePrint(from: image)
                 }.value
+                // Best-effort: classification labels are a secondary signal (Phase 1 step 4,
+                // off by default), so a failure here shouldn't block saving the reference photo.
+                let newLabels = (try? await Task.detached {
+                    try VisionMatcher.classify(image)
+                }.value) ?? []
 
                 // Back on the main actor: mutate SwiftData model and local state.
                 checkpoint.referencePrints.append(printData)
@@ -159,6 +164,14 @@ struct CheckpointEditorView: View {
                 checkpoint.suggestedClearThreshold = VisionMatcher.suggestedClearThreshold(
                     forReferencePrints: checkpoint.referencePrints
                 )
+                // Phase 1 step 4: merge in this photo's confident top labels (deduped, capped).
+                // Only read when MatchPolicy.useClassificationSignal is on (off by default).
+                let confidentLabels = newLabels.filter { $0.confidence >= 0.1 }.map(\.label)
+                var mergedLabels = checkpoint.referenceLabels
+                for label in confidentLabels where !mergedLabels.contains(label) {
+                    mergedLabels.append(label)
+                }
+                checkpoint.referenceLabels = Array(mergedLabels.prefix(15))
             } catch {
                 errorMessage = "Couldn't process photo — try again."
                 print("⚠️ VisionMatcher.makeReferencePrint failed: \(error)")

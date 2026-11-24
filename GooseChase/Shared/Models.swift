@@ -57,6 +57,11 @@ final class Checkpoint {
     @Attribute(.externalStorage) var thumbnail: Data?
     /// Vision classification label to look for (object), e.g. "bicycle".
     var targetLabel: String?
+    /// Phase 1 step 4: top Vision classification labels from the reference photos, recomputed
+    /// whenever one is added. Only read when MatchPolicy.useClassificationSignal is on (off by
+    /// default): exactMatch uses it as a confirming label-overlap check; object checkpoints
+    /// don't use it (they're matched against targetLabel directly, not this).
+    var referenceLabels: [String] = []
     /// Phase 1 step 3: a per-checkpoint clear threshold suggested from the reference photos'
     /// own spread (VisionMatcher.suggestedClearThreshold), recomputed whenever a reference
     /// photo is added. Only used when MatchPolicy.usePerCheckpointThresholds is on (off by

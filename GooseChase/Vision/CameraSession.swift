@@ -93,8 +93,13 @@ nonisolated final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleB
     }
 
     // Both live and still comparisons run on the same serial queue, never concurrently.
+    // NOTE: this only ever returns a feature-print score — never runs classification, even if
+    // `policy.useClassificationSignal` is on, so the live ~200ms polling loop never classifies
+    // a frame. The still-photo classification-aware decision is `evaluateExactMatch` below.
     func matchScore(references: [Data], rotationAngle: CGFloat, photo: Data? = nil, policy: MatchPolicy = .default) async throws -> Double? {
-        try await withCheckedThrowingContinuation { continuation in
+        var scoringPolicy = policy
+        scoringPolicy.useClassificationSignal = false
+        return try await withCheckedThrowingContinuation { continuation in
             queue.async {
                 do {
                     let score: Double? = try autoreleasepool {
@@ -116,7 +121,7 @@ nonisolated final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleB
                             let quadrant = (Int((rotationAngle / 90).rounded()) % 4 + 4) % 4
                             image = UIImage(cgImage: cgImage, scale: 1, orientation: orientations[quadrant])
                         }
-                        let raw = try MatchPipeline.evaluateExactMatch(photo: image, referencePrints: references, policy: policy).score
+                        let raw = try MatchPipeline.evaluateExactMatch(photo: image, referencePrints: references, policy: scoringPolicy).score
                         // Still photos (the final check) use their own score; live frames are smoothed.
                         guard photo == nil else { return raw }
                         self.recentScores.append(raw)
@@ -127,6 +132,44 @@ nonisolated final class CameraSession: NSObject, AVCaptureVideoDataOutputSampleB
                 } catch {
                     continuation.resume(throwing: error)
                 }
+            }
+        }
+    }
+
+    /// The still-photo confirm decision for an exactMatch checkpoint: score plus, when
+    /// `policy.useClassificationSignal` is on, one classification call (never run for live
+    /// frames — see `matchScore` above). This is the only place classification happens for
+    /// exactMatch checkpoints, so it's bounded to once per capture attempt.
+    func evaluateExactMatch(photo: Data, referencePrints: [Data], referenceLabels: [String], policy: MatchPolicy) async throws -> MatchPipeline.ExactMatchResult {
+        try await withCheckedThrowingContinuation { continuation in
+            queue.async {
+                do {
+                    let result = try autoreleasepool { () -> MatchPipeline.ExactMatchResult in
+                        guard let image = UIImage(data: photo) else { throw CameraError.captureFailed }
+                        return try MatchPipeline.evaluateExactMatch(
+                            photo: image, referencePrints: referencePrints, referenceLabels: referenceLabels, policy: policy
+                        )
+                    }
+                    continuation.resume(returning: result)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// The still-photo decision for an object checkpoint. Classification only runs here
+    /// (never live), and only when `policy.useClassificationSignal` is on.
+    func evaluateObject(photo: Data, targetLabel: String, policy: MatchPolicy) async -> MatchPipeline.ObjectMatchResult {
+        await withCheckedContinuation { continuation in
+            queue.async {
+                let result: MatchPipeline.ObjectMatchResult = autoreleasepool {
+                    guard let image = UIImage(data: photo) else {
+                        return MatchPipeline.ObjectMatchResult(labels: [], matchedLabel: nil, cleared: false)
+                    }
+                    return MatchPipeline.evaluateObject(photo: image, targetLabel: targetLabel, policy: policy)
+                }
+                continuation.resume(returning: result)
             }
         }
     }

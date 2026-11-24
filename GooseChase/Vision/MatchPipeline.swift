@@ -14,35 +14,60 @@ nonisolated enum MatchPipeline {
     struct ExactMatchResult: Sendable {
         let distance: Float
         let score: Double
+        /// nil when classification wasn't run (policy.useClassificationSignal off).
+        let labelOverlap: Bool?
         let cleared: Bool
     }
 
     /// exactMatch checkpoints: feature-print distance → score → cleared, using `policy`.
     /// With `.default`, this reproduces Phase 0's exact behavior (strong 0.45, weak 1.0,
-    /// clear at 0.85).
+    /// clear at 0.85) — classification never runs unless `policy.useClassificationSignal` is on,
+    /// in which case label overlap with `referenceLabels` is also required to clear.
     static func evaluateExactMatch(
         photo: UIImage,
         referencePrints: [Data],
+        referenceLabels: [String] = [],
         policy: MatchPolicy = .default
     ) throws -> ExactMatchResult {
         let distance = try VisionMatcher.bestDistance(from: photo, to: referencePrints)
         let score = VisionMatcher.score(forDistance: distance, strong: policy.strong, weak: policy.weak)
-        return ExactMatchResult(distance: distance, score: score, cleared: score >= policy.clearThreshold)
+        let scorePasses = score >= policy.clearThreshold
+
+        guard policy.useClassificationSignal else {
+            return ExactMatchResult(distance: distance, score: score, labelOverlap: nil, cleared: scorePasses)
+        }
+        let frameLabels = ((try? VisionMatcher.classify(photo)) ?? [])
+            .filter { $0.confidence >= policy.classificationConfidence }
+            .map(\.label)
+        let overlap = !Set(frameLabels).isDisjoint(with: Set(referenceLabels))
+        return ExactMatchResult(distance: distance, score: score, labelOverlap: overlap, cleared: scorePasses && overlap)
     }
 
     struct ObjectMatchResult: Sendable {
+        let labels: [(label: String, confidence: Float)]
+        let matchedLabel: String?
         let cleared: Bool
     }
 
-    /// object checkpoints have no reference prints to score against. Until Vision
-    /// classification lands (Phase 1 step 4, gated by `policy.useClassificationSignal`), any
-    /// captured photo clears it — this is the interim fix for the "object checkpoints can
-    /// never clear" bug, kept here so the harness can report on it too.
+    /// object checkpoints have no reference prints to score against. Without classification
+    /// (`policy.useClassificationSignal` off, the default), any captured photo clears it — the
+    /// interim fix for the "object checkpoints can never clear" bug. With classification on,
+    /// it clears only when `targetLabel` (or a close match) appears with enough confidence.
     static func evaluateObject(
         photo: UIImage,
         targetLabel: String,
         policy: MatchPolicy = .default
     ) -> ObjectMatchResult {
-        ObjectMatchResult(cleared: true)
+        guard policy.useClassificationSignal else {
+            return ObjectMatchResult(labels: [], matchedLabel: nil, cleared: true)
+        }
+        guard let labels = try? VisionMatcher.classify(photo) else {
+            return ObjectMatchResult(labels: [], matchedLabel: nil, cleared: false)
+        }
+        let match = labels.first {
+            $0.confidence >= policy.classificationConfidence &&
+            $0.label.localizedCaseInsensitiveContains(targetLabel)
+        }
+        return ObjectMatchResult(labels: labels, matchedLabel: match?.label, cleared: match != nil)
     }
 }

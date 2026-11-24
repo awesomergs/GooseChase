@@ -14,8 +14,9 @@ struct CameraCaptureView: View {
     enum VerificationMode {
         /// Feature-print matching against the creator's reference photos (today's default
         /// behavior, unchanged). An empty array blocks verification — the creator hasn't
-        /// added reference photos yet.
-        case exactMatch(referencePrints: [Data])
+        /// added reference photos yet. `referenceLabels` is only read when
+        /// MatchPolicy.useClassificationSignal is on.
+        case exactMatch(referencePrints: [Data], referenceLabels: [String])
         /// Object checkpoints never have reference prints to match against, so unlike an
         /// empty exactMatch array this never blocks verification. Until Vision classification
         /// lands as a second signal (Phase 1 step 4), any captured photo clears it.
@@ -33,14 +34,21 @@ struct CameraCaptureView: View {
     /// Reference prints to score live/still photos against, or nil when there's nothing to
     /// score (plain capture, or an object checkpoint awaiting classification support).
     var referencePrintsForMatching: [Data]? {
-        if case .exactMatch(let prints) = verification { return prints }
+        if case .exactMatch(let prints, _) = verification { return prints }
         return nil
+    }
+
+    /// Reference classification labels for the still-photo confirm, when
+    /// MatchPolicy.useClassificationSignal is on.
+    var referenceLabelsForMatching: [String] {
+        if case .exactMatch(_, let labels) = verification { return labels }
+        return []
     }
 
     /// True only for an exactMatch checkpoint with no reference photos yet — never for object
     /// checkpoints, which have no reference photos by design.
     var isBlocked: Bool {
-        if case .exactMatch(let prints) = verification { return prints.isEmpty }
+        if case .exactMatch(let prints, _) = verification { return prints.isEmpty }
         return false
     }
 
@@ -296,10 +304,12 @@ struct CameraCaptureView: View {
                     throw CameraSession.CameraError.captureFailed
                 }
                 if let references = referencePrintsForMatching {
-                    let score = try await camera.matchScore(references: references, rotationAngle: angle, photo: data, policy: policy) ?? 0
+                    let result = try await camera.evaluateExactMatch(
+                        photo: data, referencePrints: references, referenceLabels: referenceLabelsForMatching, policy: policy
+                    )
                     guard isVisible, scenePhase == .active, generation == request, !didClear else { return }
-                    matchScore = score
-                    guard score >= policy.clearThreshold else {
+                    matchScore = result.score
+                    guard result.cleared else {
                         isCapturing = false
                         status = "Not quite. Try another angle."
                         errorFeedback += 1
@@ -307,11 +317,18 @@ struct CameraCaptureView: View {
                     }
                     didClear = true
                 } else if case .object(let targetLabel) = verification {
-                    // Interim behavior (Phase 1 step 1 fix): no classification signal yet,
-                    // so any captured photo clears an object checkpoint.
-                    if MatchPipeline.evaluateObject(photo: image, targetLabel: targetLabel, policy: policy).cleared {
-                        didClear = true
+                    // Without classification (the default), any captured photo clears an object
+                    // checkpoint — the interim fix for the Phase 1 step 1 bug. With
+                    // MatchPolicy.useClassificationSignal on, it clears only on a label match.
+                    let result = await camera.evaluateObject(photo: data, targetLabel: targetLabel, policy: policy)
+                    guard isVisible, scenePhase == .active, generation == request, !didClear else { return }
+                    guard result.cleared else {
+                        isCapturing = false
+                        status = "Not quite. Try another angle."
+                        errorFeedback += 1
+                        return
                     }
+                    didClear = true
                 }
                 lastPhoto = image
                 isCapturing = false

@@ -45,6 +45,20 @@ nonisolated enum VisionMatcher {
         return Double((weak - d) / (weak - strong))
     }
 
+    /// Top classification labels for an image (Phase 1 step 4's second signal). Off by default
+    /// everywhere it's used — see MatchPolicy.useClassificationSignal.
+    static func classify(_ image: UIImage, topK: Int = 5) throws -> [(label: String, confidence: Float)] {
+        guard let cg = image.cgImage else { throw MatchError.noImage }
+        let request = VNClassifyImageRequest()
+        let handler = VNImageRequestHandler(cgImage: cg, orientation: image.cgOrientation)
+        try handler.perform([request])
+        let results = request.results ?? []
+        return results
+            .sorted { $0.confidence > $1.confidence }
+            .prefix(topK)
+            .map { (label: $0.identifier, confidence: $0.confidence) }
+    }
+
     /// Suggests a per-checkpoint clear threshold from the reference photos' own pairwise
     /// feature-print spread — "how different can genuine photos of this object look." Needs
     /// at least 2 reference prints; nil otherwise. Pure/testable via the distances overload.
