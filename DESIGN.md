@@ -105,7 +105,7 @@ Hackathon guidebook rule: **Liquid Glass is for controls** (buttons, toolbars, t
 
 - Let system bars and the tab bar provide their own glass. Don't paint over them or add glass to controls already styled by their container.
 - Floating custom controls (End hunt ×, leaderboard, camera Close) use `.buttonStyle(.glass)`. Use `.glassProminent` sparingly; the main action is the solid orange `.gooseProminent()`.
-- One glass treatment per control; no glass on glass. Group neighboring glass controls in a `GlassEffectContainer` (`PlayView.topBar` does this for the End-hunt ×, timer `StatusPill` and leaderboard button).
+- One glass treatment per control; no glass on glass. Group neighboring glass controls in a `GlassEffectContainer` (`PlayView.topBar` does this for the End-hunt ×, timer `StatusPill` and leaderboard button). The clue screen's "Checkpoint N of M" is also a `StatusPill` now — it used to be plain white-on-sky text at 2.8:1 contrast (see `ThemeContrastTests`).
 - **Content** (clue card, split times, lobby players, photo placeholders, status labels) uses a solid or tinted rounded card: `.brandCard(.onSky)`, `.brandCard(.tinted)`, or `StatusPill`. No content view uses `.glassEffect`/`.skyCard` any more — `grep -rn glassEffect GooseChase` returns nothing outside `.buttonStyle(.glass)` controls.
 - Respect Reduce Transparency and Increased Contrast. Over live video, glass is never a contrast guarantee: use a dark scrim (`Brand.Camera.scrim`).
 
@@ -126,6 +126,7 @@ All live, one system, in `GooseChase/Design/`.
 | `HuntRow` | `Hunt/CreateTab.swift` | Thumbnail, title, checkpoint count, setup warning. |
 | `GooseView`, `SkyBackground`, `SceneHeader`, `TabPageBackground` | `GooseView.swift`, `Theme.swift`, `SceneHeader.swift`, `TabPageBackground.swift` | See sections 6–7. |
 | Empty / error state | — | `ContentUnavailableView` where it fits; explain and offer the existing recovery action; inline errors sit beside the field with text and symbol. |
+| Reference-photo quality warning | `Hunt/CheckpointEditorView.swift` | Advisory, never blocks saving: `Label(message, systemImage:)` in `Brand.warning`, same pattern as other inline warnings — text + symbol, never color alone. Backed by `Vision/ReferencePhotoQuality.swift`. |
 
 ## 10. Camera (Cody)
 
@@ -151,3 +152,4 @@ Before calling a screen done, check on device:
 
 - **Hackathon (Nov 8, 2026):** Cody's ivory-white + orange `QuarryTheme` system and the original version of this guide, alongside the sky/grass/goose brand in `Quarry/Design/` that most screens ended up using. Both systems shipped in the hackathon build.
 - **Phase 0 theme merge (2026-11-23, `theme-merge` branch):** one `Brand` system; `QuarryTheme` and `QuarryMetricView` deleted; glass removed from every content view (controls keep it); `HuntTabHeader`/`HuntTabBackground`/`HuntTabSceneShape`/`huntThumbnail` renamed to `SceneHeader`/`TabPageBackground`/`SceneHeaderShape`/`HuntThumbnailView`. Full change list and screenshots: `docs/phase0/REVIEW.md` (gitignored, local only).
+- **Phase 1 matching quality (2026-11-24, `phase1-matching` branch):** fixed the low-contrast "Checkpoint N of M" text (now a `StatusPill`) and added the reference-photo quality warning. The bigger changes are behind the scenes, not visual: `MatchPolicy`/`MatchPipeline`, per-checkpoint thresholds, and Vision classification — see `docs/phase1/REVIEW.md` (gitignored, local only).

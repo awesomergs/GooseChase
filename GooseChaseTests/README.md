@@ -14,6 +14,11 @@ Unit tests for the pure logic in the app, written with **Swift Testing** (`impor
 | `RaceSessionTests.swift` | `RaceSession.sorted(_:)`, `LeaderboardRow.format` (delete if you remove `GooseChase/Race/`) |
 | `AppContractTests.swift` | `quarry://` scheme and Bonjour service in Info.plist, `NearbySession.serviceType`, `PlayerIdentity.id` (needs a hosted target) |
 | `ThemeContrastTests.swift` | WCAG contrast ratios (4.5:1 body / 3:1 large) for every `Brand` text/background pair used on cards, pills and the main button; documents the deliberate white-on-sky exception |
+| `CameraVerificationTests.swift` | `VerifyCameraView`/`CameraCaptureView`'s `VerificationMode`: object checkpoints are never blocked (the Phase 1 bug fix), exactMatch blocking is unchanged |
+| `MatchPipelineTests.swift` | `MatchPolicy.default` reproduces Phase 0's hardcoded constants exactly; `MatchPipeline.evaluateExactMatch`/`evaluateObject`'s pure/no-image-needed cases |
+| `SuggestedThresholdTests.swift` | `VisionMatcher.suggestedClearThreshold` (pure, distances in); `VerifyCameraView`'s per-checkpoint policy resolution |
+| `ReferencePhotoQualityTests.swift` | `ReferencePhotoQuality`'s pure warning thresholds, plus its Core Image measurements (brightness, edge strength) against synthetic images — no CoreML needed, unlike feature prints/classification |
+| `MatchingEvaluationTests.swift` | The Phase 1 evaluation harness itself: skips cleanly with no `EvalData/`, runs end-to-end on a synthetic mini-dataset, detects when this environment can't run Vision/CoreML at all and degrades gracefully instead of failing (see its `visionIsAvailable` doc comment) |
 
 ## Run from Xcode
 
