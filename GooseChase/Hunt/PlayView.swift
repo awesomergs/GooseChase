@@ -114,9 +114,7 @@ struct PlayView: View {
             topBar
             progressBar
             rankPill
-            Text("Checkpoint \(session.progressText)")
-                .font(.headline)
-                .foregroundStyle(.white.opacity(0.9))
+            StatusPill { Text("Checkpoint \(session.progressText)") }
             clueCard
             Spacer()
             HStack {

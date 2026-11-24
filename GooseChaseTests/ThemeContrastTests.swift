@@ -41,7 +41,8 @@ struct ThemeContrastTests {
         ("textPrimary on canvas", Brand.textPrimary, Brand.canvas),
         ("textSecondary on surface", Brand.textSecondary, Brand.surface),
         ("textSecondary on canvas", Brand.textSecondary, Brand.canvas),
-        ("white on skyDeep (brandCard .tinted / StatusPill)", Color.white, Brand.skyDeep),
+        ("white on skyDeep (brandCard .tinted / StatusPill, incl. PlayView's \"Checkpoint N of M\")",
+         Color.white, Brand.skyDeep),
         ("success on surface", Brand.success, Brand.surface),
         ("success on canvas", Brand.success, Brand.canvas),
     ])
