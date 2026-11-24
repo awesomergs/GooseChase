@@ -19,3 +19,5 @@ Claude outputs/
 # Local planning notes (not part of the app)
 NIGHTLY_SUMMARY.md
 docs/phase0/
+docs/phase1/
+EvalData/
