@@ -10,7 +10,7 @@ extension HuntPackage {
     /// Flatten a SwiftData Hunt into the wire-format package.
     init(hunt: Hunt) {
         self.init(
-            formatVersion: 4,   // v2 suggestedClearThreshold, v3 referenceLabels, v4 hint
+            formatVersion: 5,   // v2 suggestedClearThreshold, v3 referenceLabels, v4 hint, v5 hunt mode
             shareID: hunt.shareID,
             title: hunt.title,
             hostName: hunt.hostName,
@@ -30,7 +30,8 @@ extension HuntPackage {
                     requiresLocation: cp.requiresLocation,
                     hint: cp.trimmedHint
                 )
-            }
+            },
+            mode: hunt.isLocationHunt ? hunt.mode.rawValue : nil
         )
     }
 
@@ -46,6 +47,7 @@ extension HuntPackage {
         if let existing = (try? context.fetch(descriptor))?.first {
             existing.title = self.title
             existing.hostName = self.hostName
+            existing.mode = HuntMode(rawValue: self.mode ?? "") ?? .standard
             for cp in existing.checkpoints {
                 context.delete(cp)
             }
@@ -57,6 +59,7 @@ extension HuntPackage {
             let hunt = Hunt(title: self.title)
             hunt.shareID = self.shareID
             hunt.hostName = self.hostName
+            hunt.mode = HuntMode(rawValue: self.mode ?? "") ?? .standard
             context.insert(hunt)
             for pkg in checkpoints {
                 hunt.checkpoints.append(makeCheckpoint(from: pkg, context: context))

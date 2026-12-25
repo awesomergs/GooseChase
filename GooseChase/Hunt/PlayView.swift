@@ -199,11 +199,9 @@ struct PlayView: View {
 
     // MARK: Location checkpoints (Phase 2 step 5)
 
-    /// The current checkpoint, only when it must be cleared in range (needs a pinned spot too).
+    /// The current checkpoint, only when it's a location hunt and this checkpoint must be cleared in range.
     private var locationGated: Checkpoint? {
-        guard let cp = session.current,
-              LocationGeofence.isRequired(requiresLocation: cp.requiresLocation, hasCoordinate: cp.coordinate != nil)
-        else { return nil }
+        guard let cp = session.current, cp.isLocationGated else { return nil }
         return cp
     }
 

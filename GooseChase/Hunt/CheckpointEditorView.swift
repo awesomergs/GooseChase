@@ -53,8 +53,10 @@ struct CheckpointEditorView: View {
             }
             .listRowBackground(Brand.surface)
 
-            // MARK: Location (optional)
-            locationSection
+            // MARK: Location (location hunts only)
+            if checkpoint.hunt?.isLocationHunt == true {
+                locationSection
+            }
 
             // MARK: Reference photos
             Section {
@@ -247,7 +249,11 @@ struct CheckpointEditorView: View {
                 Stepper(value: radiusBinding, in: LocationGeofence.radiusRange, step: 5) {
                     Text("Range: \(Int(checkpoint.radiusMeters)) m")
                 }
-                Toggle("Only clear within range", isOn: $checkpoint.requiresLocation)
+                Picker("Clearing", selection: $checkpoint.requiresLocation) {
+                    Text("Photo only").tag(false)
+                    Text("Photo + within range").tag(true)
+                }
+                .pickerStyle(.segmented)
                 Button("Remove pin", role: .destructive) {
                     checkpoint.coordinate = nil
                     checkpoint.requiresLocation = false
@@ -278,7 +284,7 @@ struct CheckpointEditorView: View {
         } header: {
             Text("Location (optional)")
         } footer: {
-            Text("Stand where players should be. With \"Only clear within range\" on, players must be close to clear this checkpoint. Leave it off and the checkpoint works anywhere.")
+            Text("Stand where players should be and pin it. With \"Photo + within range\", players must be close to clear this checkpoint; \"Photo only\" works anywhere. GPS is weaker indoors, so pin outdoors if you can.")
                 .foregroundStyle(Brand.textSecondary)
         }
         .listRowBackground(Brand.surface)

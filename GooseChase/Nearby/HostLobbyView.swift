@@ -31,6 +31,8 @@ struct HostLobbyView: View {
                         Text("\(hunt.checkpoints.count) checkpoints · scan to join")
                             .font(.subheadline.weight(.medium))
                             .opacity(0.9)
+                        LocationHuntNotice(hunt: hunt)
+                            .padding(.top, 4)
                     }
 
                     if let code = nearby.roomCode {

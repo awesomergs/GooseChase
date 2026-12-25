@@ -17,6 +17,8 @@ struct ContentView: View {
     @State private var incomingPackage: IncomingPackage?
     /// Room code from a quarry://join link (iPhone Camera app scanned the host's QR).
     @State private var linkCode: String?
+    /// Set when a location hunt can't start because location access was refused.
+    @State private var showLocationDenied = false
 
     var body: some View {
         TabView(selection: $selection) {
@@ -59,12 +61,34 @@ struct ContentView: View {
             // quarry://camera is handled by PlayView while a game is running.
         }
         .task { await LiveActivityManager.shared.endAllStale() }
+        .alert("Location is needed", isPresented: $showLocationDenied) {
+            Button("Open Settings") { LocationPermission.openSettings() }
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(LocationPermission.deniedMessage)
+        }
     }
 
     // MARK: - Game launcher
 
     /// Starts a game. `startAt` = synced start time (shows a 3-2-1 countdown); nil = start now.
+    /// Standard hunts start immediately and never ask for location. A location hunt that needs it
+    /// asks first, and doesn't start (no skip) if access is refused.
     private func launch(_ hunt: Hunt, _ startAt: Date?) {
+        guard hunt.needsLocationPermission else {
+            begin(hunt, startAt)
+            return
+        }
+        Task {
+            if await LocationPermission.request() {
+                begin(hunt, startAt)
+            } else {
+                showLocationDenied = true
+            }
+        }
+    }
+
+    private func begin(_ hunt: Hunt, _ startAt: Date?) {
         let session = HuntSession(hunt: hunt)
         if startAt == nil { session.start() }   // PlayView starts it after the countdown otherwise
         game = GameLaunch(session: session, startAt: startAt)

@@ -15,6 +15,8 @@ nonisolated struct HuntPackage: Codable, Sendable, Hashable {
     var title: String
     var hostName: String
     var checkpoints: [CheckpointPackage]
+    /// Phase 2: raw HuntMode. Optional so older (formatVersion < 5) packages decode as standard.
+    var mode: String? = nil
 }
 
 nonisolated struct CheckpointPackage: Codable, Sendable, Hashable {

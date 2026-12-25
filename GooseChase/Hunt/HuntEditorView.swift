@@ -39,6 +39,22 @@ struct HuntEditorView: View {
             }
             .listRowBackground(Brand.surface)
 
+            Section {
+                Picker("Hunt type", selection: $hunt.mode) {
+                    Text("Standard").tag(HuntMode.standard)
+                    Text("Location").tag(HuntMode.location)
+                }
+                .pickerStyle(.segmented)
+            } header: {
+                Text("Hunt type")
+            } footer: {
+                Text(hunt.isLocationHunt
+                     ? "Location hunts are best outdoors, where GPS is reliable. Each checkpoint can be photo only, or photo + within range. Players are asked for location access before the hunt starts."
+                     : "Standard hunts work anywhere, indoors or out, and never use location.")
+                    .foregroundStyle(Brand.textSecondary)
+            }
+            .listRowBackground(Brand.surface)
+
             Section("Checkpoints") {
                 ForEach(hunt.orderedCheckpoints) { cp in
                     NavigationLink(value: cp) {

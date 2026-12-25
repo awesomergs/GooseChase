@@ -70,7 +70,7 @@ ContentView.launch(hunt, startAt) ──► PlayView (3-2-1 countdown) ──►
 | File | What it does |
 |---|---|
 | `GooseChaseApp.swift` | `@main`: builds the SwiftData container (`Hunt`, `Checkpoint`), shows `ContentView`, forces light appearance. |
-| `ContentView.swift` | App shell: `AppTab` + Join/Host/Create `TabView`, the game launcher (`GameLaunch` → full-screen `PlayView`), `finish` (best time, Nearby teardown), `onOpenURL` for join links and `.quarryhunt` files, stale Live Activity cleanup; private `ImportHuntSheet`. One app-wide tint (`Brand.sky`, set once at the root). |
+| `ContentView.swift` | App shell: `AppTab` + Join/Host/Create `TabView`, the game launcher (`GameLaunch` → full-screen `PlayView`), `finish` (best time, Nearby teardown), `onOpenURL` for join links and `.quarryhunt` files, stale Live Activity cleanup; private `ImportHuntSheet`. One app-wide tint (`Brand.sky`, set once at the root). `launch` asks for location first for a hunt that needs it and shows a "Location is needed" alert (no skip) if refused |
 | `Info.plist` | Extra keys merged into the generated plist: `quarry://` URL scheme, Local Network usage + Bonjour `_quarry-hunt._tcp/_udp`, `.quarryhunt` exported UTType and document type, Siri alternative app names. |
 | `Assets.xcassets` | Accent color and the `GooseChase` icon dataset (`d f` goose image). |
 | `GooseChase.icon` | Icon Composer layered app icon (light/dark/tinted). |
@@ -92,8 +92,8 @@ ContentView.launch(hunt, startAt) ──► PlayView (3-2-1 countdown) ──►
 | File | What it does |
 |---|---|
 | `CreateTab.swift` | Create tab: your authored hunts (`!isJoined`), New hunt, edit/play solo/share (AirDrop)/delete; defines `HuntRow` (also used by Host). |
-| `HuntEditorView.swift` | Edit a hunt: title, metric tiles, ordered checkpoints (add/delete/reorder); deletes an untouched "New Hunt" on exit. |
-| `CheckpointEditorView.swift` | Edit a checkpoint: clue, up to 3 reference photos → feature prints + classification labels off the main thread, ≤300 px JPEG thumbnail, suggested per-checkpoint threshold; shows (never blocks on) `ReferencePhotoQuality` warnings for the most recent photo. Optional hint field and calm reference-angle nudges. "Pin to my current location" with range stepper and "Only clear within range" toggle. |
+| `HuntEditorView.swift` | Edit a hunt: title, metric tiles, ordered checkpoints (add/delete/reorder); deletes an untouched "New Hunt" on exit. Standard / Location hunt-type picker with the outdoors note |
+| `CheckpointEditorView.swift` | Edit a checkpoint: clue, up to 3 reference photos → feature prints + classification labels off the main thread, ≤300 px JPEG thumbnail, suggested per-checkpoint threshold; shows (never blocks on) `ReferencePhotoQuality` warnings for the most recent photo. Optional hint field and calm reference-angle nudges. "Pin to my current location" with range stepper and "Only clear within range" toggle. Location section only appears in location hunts, as a "Photo only / Photo + within range" picker |
 | `CameraPicker.swift` | `UIImagePickerController` wrapper (camera on device, photo library in Simulator). |
 | `HuntSession.swift` | `@Observable` play state: current index, split times, cleared/advance guard with 3 s auto-advance, quit; the only caller of `LiveActivityManager`.; Phase 2: optional per-checkpoint hint — `useHint()` reveals it once and `split(elapsed:hintUsed:)` adds `hintPenalty` (30 s) to that split and the total; `hintsUsed`. |
 | `PlayView.swift` | Clue screen on the sky (top bar with End + timer, progress segments, clue card, Snap it), race countdown overlay, camera presentation, `quarry://camera`; module-level `mmss(_:)` and `ordinal(_:)`. Phase 2: glass "Hint" control (confirmation, +30 s) when the checkpoint has a hint. Location card + gated "Snap it" for location-required checkpoints. |
@@ -102,6 +102,7 @@ ContentView.launch(hunt, startAt) ──► PlayView (3-2-1 countdown) ──►
 | `ResultsCardView.swift` | Phase 2: `ResultsCardData` (plain values) + `ResultsCardView` (fixed 360×480 sky/grass card: goose, title, total, splits, hints) + `ResultsCardRenderer` (ImageRenderer → UIImage). Plain view so it renders outside a window. |
 | `LocationGeofence.swift` | Phase 2: pure geofence rules — haversine distance, `isRequired` (needs `requiresLocation` AND a pinned coordinate), `status` (searching / weak signal / out of range / in range / denied; accuracy > 65 m counts as weak, never as out of range), player-facing messages. |
 | `LocationTracker.swift` | Phase 2: `@Observable` When-In-Use helper on `CLLocationUpdate.liveUpdates` + `CLServiceSession`; used by the checkpoint editor (pin here) and PlayView (distance hint, gates "Snap it" only on location-required checkpoints). |
+| `LocationPermission.swift` | Phase 2: When-In-Use request helper, `OutdoorBadge` ("Outdoor · location hunt", shown in join lists, lobbies and the Create list) and `LocationHuntNotice` (badge + early permission request + denied message in both lobbies). |
 | `HuntPackage+SwiftData.swift` | `HuntPackage(hunt:)` and `importHunt(into:)` (upsert by `shareID`). |
 
 ### `GooseChase/Nearby/` (joining + hosting)
@@ -145,8 +146,8 @@ ContentView.launch(hunt, startAt) ──► PlayView (3-2-1 countdown) ──►
 ### `GooseChase/Shared/` (wire formats and models; change carefully)
 | File | What it does |
 |---|---|
-| `Models.swift` | SwiftData `Hunt` (title, shareID, hostName, isJoined, bestTime, checkpoints, `isPlayable`) and `Checkpoint` (clue, kind, referencePrints, thumbnail, targetLabel, optional location, `isReady`; Phase 1: `suggestedClearThreshold: Double?`, `referenceLabels: [String]`); `CheckpointKind`. |
-| `HuntPackage.swift` | Codable/Transferable `HuntPackage` (formatVersion 4) + `CheckpointPackage`, `UTType.quarryHunt` (`com.quarryapp.hunt`), `load(from:)`. `suggestedClearThreshold`/`referenceLabels` are Optional on the wire so older packages still decode.; `CheckpointPackage.hint` is optional so older packages decode. |
+| `Models.swift` | SwiftData `Hunt` (title, shareID, hostName, isJoined, bestTime, checkpoints, `isPlayable`) and `Checkpoint` (clue, kind, referencePrints, thumbnail, targetLabel, optional location, `isReady`; Phase 1: `suggestedClearThreshold: Double?`, `referenceLabels: [String]`); `CheckpointKind`. Phase 2: `HuntMode` (standard/location) and `Hunt.modeRaw` (optional, nil = standard); `Checkpoint.isLocationGated` (location hunt + photo + within range + pinned spot) is the only thing play checks |
+| `HuntPackage.swift` | Codable/Transferable `HuntPackage` (formatVersion 4) + `CheckpointPackage`, `UTType.quarryHunt` (`com.quarryapp.hunt`), `load(from:)`. `suggestedClearThreshold`/`referenceLabels` are Optional on the wire so older packages still decode.; `CheckpointPackage.hint` is optional so older packages decode. `HuntPackage.mode` optional (formatVersion 5) |
 | `RaceMessages.swift` | `PlayerProgress`, `NearbyMessage` (hello/hunt/start/progress/leaderboard), `RoomCode` (make, joinURL, code(from:)), `PlayerIdentity` (UserDefaults id + name). |
 | `HuntActivityAttributes.swift` | Live Activity attributes + `ContentState`; preview samples. **In both targets.** |
 

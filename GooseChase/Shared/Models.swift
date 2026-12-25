@@ -11,6 +11,12 @@ enum CheckpointKind: String, Codable, CaseIterable {
     case object       // photograph any thing of a category (Vision classification)
 }
 
+/// Phase 2: location is a hunt-level setting. Standard hunts have no location UI and never ask for it.
+enum HuntMode: String, Codable, CaseIterable {
+    case standard
+    case location
+}
+
 @Model
 final class Hunt {
     var title: String
@@ -26,8 +32,21 @@ final class Hunt {
     /// When this phone last finished the hunt, and its best total time (seconds).
     var lastPlayedAt: Date?
     var bestTime: Double?
+    /// Raw HuntMode. Optional with a nil default, so existing stores migrate; nil means standard.
+    var modeRaw: String?
     @Relationship(deleteRule: .cascade, inverse: \Checkpoint.hunt)
     var checkpoints: [Checkpoint] = []
+
+    var mode: HuntMode {
+        get { modeRaw.flatMap(HuntMode.init(rawValue:)) ?? .standard }
+        set { modeRaw = newValue == .standard ? nil : newValue.rawValue }
+    }
+    var isLocationHunt: Bool { mode == .location }
+    /// True when playing needs location access: a location hunt with at least one
+    /// "photo + within range" checkpoint that has a pinned spot.
+    var needsLocationPermission: Bool {
+        isLocationHunt && checkpoints.contains(where: \.isLocationGated)
+    }
 
     init(title: String) {
         self.title = title
@@ -104,6 +123,14 @@ final class Checkpoint {
         case .exactMatch: !referencePrints.isEmpty
         case .object: !(targetLabel ?? "").isEmpty
         }
+    }
+
+    /// Whether play must check the player is in range. Only in a location hunt, only when the
+    /// creator chose "photo + within range", and only with a pinned spot, so no other
+    /// checkpoint can ever be blocked by location.
+    var isLocationGated: Bool {
+        hunt?.isLocationHunt == true
+            && LocationGeofence.isRequired(requiresLocation: requiresLocation, hasCoordinate: coordinate != nil)
     }
 
     var coordinate: CLLocationCoordinate2D? {

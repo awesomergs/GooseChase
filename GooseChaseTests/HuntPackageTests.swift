@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import CoreLocation
 import Testing
 import UniformTypeIdentifiers
 @testable import GooseChase
@@ -209,7 +210,7 @@ struct HintTests {
         let b = Checkpoint(order: 1, clue: "b", kind: .exactMatch); b.hint = "   "
         hunt.checkpoints = [a, b]
         let pkg = HuntPackage(hunt: hunt)
-        #expect(pkg.formatVersion == 4)
+        #expect(pkg.formatVersion == 5)
         #expect(pkg.checkpoints[0].hint == "warm")
         #expect(pkg.checkpoints[1].hint == nil)
     }
@@ -257,5 +258,80 @@ struct HintTests {
         #expect(session.hintPenaltyTotal == 60)
         #expect(abs(session.totalTime - 100) < 1.5)
         #expect(session.usedHint(at: 0) && !session.usedHint(at: 1) && session.usedHint(at: 2))
+    }
+}
+
+@MainActor
+@Suite("Hunt mode (location is a hunt-level setting)")
+struct HuntModeTests {
+
+    @Test("hunts default to standard; unknown raw values are standard")
+    func defaults() {
+        let hunt = Hunt(title: "H")
+        #expect(hunt.mode == .standard)
+        #expect(hunt.modeRaw == nil)
+        hunt.modeRaw = "somethingNew"
+        #expect(hunt.mode == .standard)
+        hunt.mode = .location
+        #expect(hunt.isLocationHunt)
+        hunt.mode = .standard
+        #expect(hunt.modeRaw == nil)
+    }
+
+    @Test("package round-trips the mode; standard writes none; old packages decode as standard")
+    func packageRoundTrip() throws {
+        let hunt = Hunt(title: "H")
+        #expect(HuntPackage(hunt: hunt).mode == nil)
+        hunt.mode = .location
+        let pkg = HuntPackage(hunt: hunt)
+        #expect(pkg.mode == "location")
+        let decoded = try JSONDecoder().decode(HuntPackage.self, from: JSONEncoder().encode(pkg))
+        #expect(decoded.mode == "location")
+
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(pkg)) as? [String: Any])
+        json.removeValue(forKey: "mode")
+        let old = try JSONDecoder().decode(HuntPackage.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.mode == nil)
+    }
+
+    @Test("a standard hunt never gates on location, even if a checkpoint has a pin and the flag")
+    func standardNeverGates() {
+        let hunt = Hunt(title: "H")
+        let cp = Checkpoint(order: 0, clue: "a", kind: .exactMatch)
+        cp.latitude = 1; cp.longitude = 2; cp.requiresLocation = true
+        hunt.checkpoints = [cp]
+        #expect(cp.isLocationGated == false)
+        #expect(hunt.needsLocationPermission == false)
+    }
+
+    @Test("location hunt: gated only for photo + within range with a pin")
+    func locationGating() {
+        let hunt = Hunt(title: "H")
+        hunt.mode = .location
+        let photoOnly = Checkpoint(order: 0, clue: "a", kind: .exactMatch)
+        photoOnly.latitude = 1; photoOnly.longitude = 2
+        let noPin = Checkpoint(order: 1, clue: "b", kind: .exactMatch)
+        noPin.requiresLocation = true
+        hunt.checkpoints = [photoOnly, noPin]
+        #expect(photoOnly.isLocationGated == false)
+        #expect(noPin.isLocationGated == false)
+        #expect(hunt.needsLocationPermission == false)
+
+        let ranged = Checkpoint(order: 2, clue: "c", kind: .exactMatch)
+        ranged.latitude = 1; ranged.longitude = 2; ranged.requiresLocation = true
+        hunt.checkpoints.append(ranged)
+        #expect(ranged.isLocationGated)
+        #expect(hunt.needsLocationPermission)
+    }
+
+    @Test("permission status mapping")
+    func permissionMapping() {
+        #expect(LocationPermission.isUsable(.authorizedWhenInUse))
+        #expect(LocationPermission.isUsable(.authorizedAlways))
+        #expect(!LocationPermission.isUsable(.denied))
+        #expect(!LocationPermission.isUsable(.notDetermined))
+        #expect(LocationPermission.isDenied(.denied))
+        #expect(LocationPermission.isDenied(.restricted))
+        #expect(!LocationPermission.isDenied(.notDetermined))
     }
 }

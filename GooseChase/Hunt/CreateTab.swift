@@ -160,6 +160,7 @@ struct HuntRow: View {
                 Text("\(hunt.checkpoints.count) checkpoint\(hunt.checkpoints.count == 1 ? "" : "s")")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if hunt.isLocationHunt { OutdoorBadge() }
                 if !hunt.isPlayable {
                     Label(hunt.checkpoints.isEmpty ? "Add checkpoints" : "Needs photos",
                           systemImage: "exclamationmark.circle.fill")

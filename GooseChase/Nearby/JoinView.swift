@@ -247,6 +247,8 @@ struct JoinTab: View {
                     .font(.title3.weight(.semibold))
                 Text("\(hunt.checkpoints.count) checkpoints · hosted by \(hostName)")
                     .opacity(0.9)
+                LocationHuntNotice(hunt: hunt)
+                    .padding(.top, 4)
             }
             .multilineTextAlignment(.center)
 
@@ -328,6 +330,7 @@ private struct GameRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(hunt.title)
                     .font(.headline)
+                if hunt.isLocationHunt { OutdoorBadge() }
                 if let best = hunt.bestTime, let played = hunt.lastPlayedAt {
                     Text("Best \(mmss(best)) · \(played.formatted(.relative(presentation: .named)))")
                         .font(.subheadline)
