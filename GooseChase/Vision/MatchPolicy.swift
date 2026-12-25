@@ -33,5 +33,11 @@ nonisolated struct MatchPolicy: Sendable, Equatable {
     /// Minimum confidence for a classification label to count, once useClassificationSignal is on.
     var classificationConfidence: Float = 0.3
 
+    /// Phase 2: score each reference photo must reach against the *other* reference photos
+    /// (leave-one-out, ReferencePhotoRules) before a checkpoint is considered self-consistent.
+    /// Deliberately lower than `clearThreshold`: references are taken from different angles on
+    /// purpose, so holding them to the live-play bar would demand extra photos too often.
+    var consistencyThreshold: Double = 0.70
+
     static let `default` = MatchPolicy()
 }

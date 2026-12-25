@@ -60,18 +60,14 @@ struct CheckpointEditorView: View {
 
             // MARK: Reference photos
             Section {
-                // Thumbnail strip — shows images captured in this session.
-                // On re-open the first slot is seeded from checkpoint.thumbnail (.onAppear below).
-                if !capturedImages.isEmpty {
+                // One slot per saved reference photo. capturedImages is always a prefix of the saved
+                // prints (this session's photos, or the saved thumbnail for the first one on re-open),
+                // so slot i shows capturedImages[i] when there is one. Each can be removed.
+                if !checkpoint.referencePrints.isEmpty {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 12) {
-                            ForEach(Array(capturedImages.enumerated()), id: \.offset) { index, image in
-                                Image(uiImage: image)
-                                    .resizable()
-                                    .scaledToFill()
-                                    .frame(width: 80, height: 80)
-                                    .clipShape(RoundedRectangle(cornerRadius: Metrics.thumbRadius))
-                                    .accessibilityLabel("Reference photo \(index + 1)")
+                            ForEach(0..<checkpoint.referencePrints.count, id: \.self) { index in
+                                photoSlot(at: index)
                             }
                         }
                         .padding(.vertical, 4)
@@ -79,7 +75,7 @@ struct CheckpointEditorView: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                 }
 
-                if capturedImages.isEmpty {
+                if checkpoint.referencePrints.isEmpty {
                     VStack(alignment: .leading, spacing: 12) {
                         Image(systemName: "camera.viewfinder")
                             .font(.largeTitle)
@@ -240,14 +236,8 @@ struct CheckpointEditorView: View {
                 }
                 checkpoint.referenceLabels = Array(mergedLabels.prefix(15))
                 qualityWarnings = newWarnings
-                // Phase 2: adaptive minimum. Once there are enough photos, check that each one
-                // would clear against the others; if not, ask for one more (up to 5).
-                let prints = checkpoint.referencePrints
-                let current = checkpoint.minReferencePhotos
-                let raised = await Task.detached {
-                    ReferencePhotoRules.updatedMinimum(forReferencePrints: prints, current: current)
-                }.value
-                checkpoint.minReferencePhotos = raised
+                // Phase 2: adaptive minimum, recomputed from the photos as they are now.
+                await refreshMinimum()
                 updateAngleAdvice()
             } catch {
                 errorMessage = "Couldn't process photo — try again."
@@ -342,6 +332,67 @@ struct CheckpointEditorView: View {
     private var hintBinding: Binding<String> {
         Binding(get: { checkpoint.hint ?? "" },
                 set: { checkpoint.hint = $0.isEmpty ? nil : $0 })
+    }
+
+    /// Recomputes the effective minimum from the current prints (it can fall as well as rise).
+    private func refreshMinimum() async {
+        let prints = checkpoint.referencePrints
+        let minimum = await Task.detached {
+            ReferencePhotoRules.recomputedMinimum(forReferencePrints: prints)
+        }.value
+        checkpoint.minReferencePhotos = minimum
+    }
+
+    @ViewBuilder
+    private func photoSlot(at index: Int) -> some View {
+        Group {
+            if capturedImages.indices.contains(index) {
+                Image(uiImage: capturedImages[index])
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                Image(systemName: "photo")
+                    .foregroundStyle(Brand.textSecondary)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Brand.wing)
+            }
+        }
+        .frame(width: 80, height: 80)
+        .clipShape(RoundedRectangle(cornerRadius: Metrics.thumbRadius))
+        .overlay(alignment: .topTrailing) {
+            Button {
+                removePhoto(at: index)
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.caption.weight(.bold))
+                    .frame(width: 18, height: 18)
+            }
+            .buttonStyle(.glass)
+            .buttonBorderShape(.circle)
+            .disabled(isProcessing)
+            .offset(x: 6, y: -6)
+            .accessibilityLabel("Remove reference photo \(index + 1)")
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Reference photo \(index + 1)")
+    }
+
+    /// Removes one reference photo, keeps the derived data in step, and recomputes the minimum.
+    private func removePhoto(at index: Int) {
+        guard checkpoint.referencePrints.indices.contains(index) else { return }
+        checkpoint.referencePrints.remove(at: index)
+        if capturedImages.indices.contains(index) { capturedImages.remove(at: index) }
+        checkpoint.thumbnail = capturedImages.first.flatMap { downsizedJPEG($0) }
+        checkpoint.suggestedClearThreshold = VisionMatcher.suggestedClearThreshold(
+            forReferencePrints: checkpoint.referencePrints
+        )
+        if checkpoint.referencePrints.isEmpty { checkpoint.referenceLabels = [] }
+        qualityWarnings = []
+        updateAngleAdvice()
+        Task {
+            await refreshMinimum()
+            updateAngleAdvice()
+        }
     }
 
     private func updateAngleAdvice() {

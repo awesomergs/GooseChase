@@ -105,6 +105,7 @@ struct MatchingEvaluationTests {
         // report. Real precision/recall numbers need a real dataset (see DATASET.md).
         try Self.writeSyntheticImage(.red, to: objectDir.appendingPathComponent("reference/a.png"))
         try Self.writeSyntheticImage(.orange, to: objectDir.appendingPathComponent("reference/b.png"))
+        try Self.writeSyntheticImage(.yellow, to: objectDir.appendingPathComponent("reference/c.png"))
         try Self.writeSyntheticImage(.red, to: objectDir.appendingPathComponent("positive/a.png"))
         try Self.writeSyntheticImage(.blue, to: objectDir.appendingPathComponent("negative/a.png"))
 
@@ -118,6 +119,8 @@ struct MatchingEvaluationTests {
             #expect(report.contains("Threshold sweep"))
             #expect(report.contains("Per-checkpoint threshold mode"))
             #expect(report.contains("Classification signal mode"))
+            #expect(report.contains("Reference self-consistency"))
+            #expect(report.contains("consistencyThreshold"))
         } else {
             // This runtime can't execute Vision at all (see `visionIsAvailable`'s doc comment) —
             // confirm the harness explains that gracefully instead of asserting numbers it had
@@ -181,6 +184,8 @@ struct MatchingEvaluationTests {
         /// Phase 1 step 3: each object's own suggested threshold, from its reference photos'
         /// pairwise spread — used only in the report's "per-checkpoint mode" section.
         var perObjectThreshold: [String: Double] = [:]
+        /// Phase 2: each object's leave-one-out best distances, for the consistency-cutoff report.
+        var consistency: [String: [Float]] = [:]
 
         for dir in objectDirs {
             let object = dir.lastPathComponent
@@ -195,6 +200,10 @@ struct MatchingEvaluationTests {
             guard referencePrints.count >= 2 else {
                 skippedObjects.append("\(object) (couldn't process reference photos)")
                 continue
+            }
+            if referencePrints.count >= ReferencePhotoRules.baseMinimum,
+               let matrix = VisionMatcher.pairwiseDistanceMatrix(forReferencePrints: referencePrints) {
+                consistency[object] = ReferencePhotoRules.leaveOneOutBestDistances(matrix: matrix)
             }
             if let suggested = VisionMatcher.suggestedClearThreshold(forReferencePrints: referencePrints) {
                 perObjectThreshold[object] = suggested
@@ -231,7 +240,7 @@ struct MatchingEvaluationTests {
             return
         }
 
-        let report = makeReport(attempts: attempts, skippedObjects: skippedObjects, perObjectThreshold: perObjectThreshold)
+        let report = makeReport(attempts: attempts, skippedObjects: skippedObjects, perObjectThreshold: perObjectThreshold, consistency: consistency)
         try fm.createDirectory(at: reportURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try report.write(to: reportURL, atomically: true, encoding: .utf8)
     }
@@ -324,7 +333,7 @@ struct MatchingEvaluationTests {
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
 
-    private static func makeReport(attempts: [Attempt], skippedObjects: [String], perObjectThreshold: [String: Double] = [:]) -> String {
+    private static func makeReport(attempts: [Attempt], skippedObjects: [String], perObjectThreshold: [String: Double] = [:], consistency: [String: [Float]] = [:]) -> String {
         let objects = Array(Set(attempts.map(\.object))).sorted()
         let overallDefault = confusion(for: attempts, threshold: MatchPolicy.default.clearThreshold)
         let (recommended, recommendedConfusion) = recommendedThreshold(attempts: attempts)
@@ -387,6 +396,8 @@ struct MatchingEvaluationTests {
             lines.append("Boost vs no boost: \(gained.filter(\.expected).count) positive(s) newly cleared (good), \(gained.filter { !$0.expected }.count) negative(s) newly cleared (bad).")
         }
         lines.append("")
+        lines.append(consistencySection(consistency))
+        lines.append("")
         lines.append("## Per-object breakdown (at the current default threshold)")
         lines.append("")
         lines.append("| Object | Positives | Positives cleared | Negatives | Negatives (wrongly) cleared |")
@@ -400,6 +411,39 @@ struct MatchingEvaluationTests {
             lines.append("| \(object) | \(positives.count) | \(positivesCleared) | \(negatives.count) | \(negativesCleared) |")
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Phase 2: how often each cutoff would raise a checkpoint's reference-photo minimum above 3
+    /// (any reference photo's best match among the others scoring under the cutoff).
+    private static func consistencySection(_ consistency: [String: [Float]]) -> String {
+        var lines = ["## Reference self-consistency (adaptive minimum)", ""]
+        guard !consistency.isEmpty else {
+            lines.append("No object had at least \(ReferencePhotoRules.baseMinimum) processable reference photos, so the check couldn't run.")
+            return lines.joined(separator: "\n")
+        }
+        let policy = MatchPolicy.default
+        let cutoffs: [(name: String, value: Double)] = [
+            ("consistencyThreshold", policy.consistencyThreshold),
+            ("clearThreshold", policy.clearThreshold),
+        ]
+        lines.append("Leave-one-out over each object's reference photos (stored prints, whole frame). \"Raises\" means at least one photo scores under the cutoff, so the checkpoint would need more than 3 photos.")
+        lines.append("")
+        lines.append("| Cutoff | Value | Objects that would raise the minimum |")
+        lines.append("|---|---|---|")
+        for cutoff in cutoffs {
+            let raised = consistency.values.filter { !ReferencePhotoRules.failingIndices(bestDistances: $0, policy: policy, threshold: cutoff.value).isEmpty }.count
+            lines.append("| \(cutoff.name) | \(format(cutoff.value)) | \(raised) of \(consistency.count) (\(percent(Double(raised) / Double(consistency.count)))) |")
+        }
+        lines.append("")
+        lines.append("| Object | Photos | Worst best-match score | Raises at \(format(policy.consistencyThreshold)) | Raises at \(format(policy.clearThreshold)) |")
+        lines.append("|---|---|---|---|---|")
+        for object in consistency.keys.sorted() {
+            let best = consistency[object] ?? []
+            let worst = best.map { VisionMatcher.score(forDistance: $0, strong: policy.strong, weak: policy.weak) }.min() ?? 0
+            func raises(_ t: Double) -> String { ReferencePhotoRules.failingIndices(bestDistances: best, policy: policy, threshold: t).isEmpty ? "no" : "yes" }
+            lines.append("| \(object) | \(best.count) | \(format(worst)) | \(raises(policy.consistencyThreshold)) | \(raises(policy.clearThreshold)) |")
+        }
+        return lines.joined(separator: "\n")
     }
 
     private static func confusionTable(_ c: Confusion) -> String {

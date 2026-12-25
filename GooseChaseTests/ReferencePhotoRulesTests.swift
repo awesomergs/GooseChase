@@ -10,10 +10,16 @@ import Testing
 @Suite("Reference photo rules (Phase 2)")
 struct ReferencePhotoRulesTests {
 
-    // 0.45 -> score 1, 1.0 -> score 0, so with the default 0.85 clear threshold the cutoff
-    // distance is 1.0 - 0.85 * 0.55 = 0.5325.
+    // Score curve: 0.45 -> 1, 1.0 -> 0. consistencyThreshold 0.70 -> cutoff distance
+    // 1.0 - 0.70 * 0.55 = 0.615; the 0.85 clear threshold would be 0.5325.
     static let ok: Float = 0.40
     static let bad: Float = 0.80
+
+    @Test("the consistency cutoff is its own policy value, separate from the clear threshold")
+    func ownCutoff() {
+        #expect(MatchPolicy.default.consistencyThreshold == 0.70)
+        #expect(MatchPolicy.default.clearThreshold == 0.85)
+    }
 
     @Test("limits are 3 and 5; stored minimums are clamped into range")
     func limits() {
@@ -37,54 +43,67 @@ struct ReferencePhotoRulesTests {
         #expect(ReferencePhotoRules.leaveOneOutBestDistances(matrix: []) == [])
     }
 
-    @Test("a photo fails when its best match scores under the clear threshold")
+    @Test("a photo fails when its best match scores under the consistency threshold (0.70)")
     func failing() {
         #expect(ReferencePhotoRules.failingIndices(bestDistances: [Self.ok, Self.ok, Self.ok]).isEmpty)
         #expect(ReferencePhotoRules.failingIndices(bestDistances: [Self.ok, Self.bad, Self.ok]) == [1])
-        // right at the cutoff distance (score 0.85) still passes; just beyond fails
-        #expect(ReferencePhotoRules.failingIndices(bestDistances: [0.53]).isEmpty)
-        #expect(ReferencePhotoRules.failingIndices(bestDistances: [0.54]) == [0])
-        // honors the policy's clear threshold
+        // 0.60 would fail the 0.85 clear bar (cutoff 0.5325) but passes the 0.70 cutoff (0.615)
+        #expect(ReferencePhotoRules.failingIndices(bestDistances: [0.60]).isEmpty)
+        #expect(ReferencePhotoRules.failingIndices(bestDistances: [0.60], threshold: MatchPolicy.default.clearThreshold) == [0])
+        #expect(ReferencePhotoRules.failingIndices(bestDistances: [0.62]) == [0])
+        // honors the policy's consistency threshold
         var strict = MatchPolicy.default
-        strict.clearThreshold = 0.95
+        strict.consistencyThreshold = 0.95
         #expect(ReferencePhotoRules.failingIndices(bestDistances: [0.50], policy: strict) == [0])
     }
 
-    @Test("minimum rises 3 → 4 → 5 on failures, only once enough photos exist, and never past 5")
-    func nextMinimum() {
-        #expect(ReferencePhotoRules.nextMinimum(current: 3, photoCount: 3, anyFailing: true) == 4)
-        #expect(ReferencePhotoRules.nextMinimum(current: 4, photoCount: 4, anyFailing: true) == 5)
-        #expect(ReferencePhotoRules.nextMinimum(current: 5, photoCount: 5, anyFailing: true) == 5)
-        // nothing failing: unchanged
-        #expect(ReferencePhotoRules.nextMinimum(current: 3, photoCount: 3, anyFailing: false) == 3)
-        #expect(ReferencePhotoRules.nextMinimum(current: 4, photoCount: 4, anyFailing: false) == 4)   // never lowered
-        // fewer photos than the current minimum: the check doesn't escalate yet
-        #expect(ReferencePhotoRules.nextMinimum(current: 4, photoCount: 3, anyFailing: true) == 4)
-        #expect(ReferencePhotoRules.nextMinimum(current: 3, photoCount: 2, anyFailing: true) == 3)
+    @Test("minimum is recomputed from the current photos: rises with a failure, falls when fixed")
+    func recomputedMinimum() {
+        #expect(ReferencePhotoRules.minimum(photoCount: 3, anyFailing: true) == 4)
+        #expect(ReferencePhotoRules.minimum(photoCount: 4, anyFailing: true) == 5)
+        #expect(ReferencePhotoRules.minimum(photoCount: 5, anyFailing: true) == 5)
+        #expect(ReferencePhotoRules.minimum(photoCount: 3, anyFailing: false) == 3)
+        #expect(ReferencePhotoRules.minimum(photoCount: 4, anyFailing: false) == 3)   // can go back down
+        #expect(ReferencePhotoRules.minimum(photoCount: 5, anyFailing: false) == 3)
+        // fewer than 3 photos: base minimum, whatever the distances say
+        #expect(ReferencePhotoRules.minimum(photoCount: 2, anyFailing: true) == 3)
+        #expect(ReferencePhotoRules.minimum(photoCount: 0, anyFailing: false) == 3)
     }
 
-    @Test("end to end on distances: a consistent set stays at 3, an inconsistent one climbs")
-    func endToEnd() {
+    private func minimum(for matrix: [[Float]]) -> Int {
+        let failing = ReferencePhotoRules.failingIndices(bestDistances: ReferencePhotoRules.leaveOneOutBestDistances(matrix: matrix))
+        return ReferencePhotoRules.minimum(photoCount: matrix.count, anyFailing: !failing.isEmpty)
+    }
+
+    @Test("add and remove sequence on distances: 3 consistent → 3; odd one → 4; bridge → 3; remove bridge → 4; remove odd → 3")
+    func addRemoveSequence() {
         let consistent: [[Float]] = [[0, 0.3, 0.4], [0.3, 0, 0.35], [0.4, 0.35, 0]]
-        var failing = ReferencePhotoRules.failingIndices(bestDistances: ReferencePhotoRules.leaveOneOutBestDistances(matrix: consistent))
-        #expect(ReferencePhotoRules.nextMinimum(current: 3, photoCount: 3, anyFailing: !failing.isEmpty) == 3)
+        #expect(minimum(for: consistent) == 3)
 
-        // photo 2 looks nothing like the others
         let odd: [[Float]] = [[0, 0.3, 0.9], [0.3, 0, 0.8], [0.9, 0.8, 0]]
-        failing = ReferencePhotoRules.failingIndices(bestDistances: ReferencePhotoRules.leaveOneOutBestDistances(matrix: odd))
-        #expect(failing == [2])
-        #expect(ReferencePhotoRules.nextMinimum(current: 3, photoCount: 3, anyFailing: !failing.isEmpty) == 4)
+        #expect(minimum(for: odd) == 4)
 
-        // a 4th photo that bridges the gap fixes the set, so the minimum stays at 4
         let bridged: [[Float]] = [
             [0, 0.3, 0.9, 0.4],
             [0.3, 0, 0.8, 0.5],
             [0.9, 0.8, 0, 0.45],
             [0.4, 0.5, 0.45, 0],
         ]
-        failing = ReferencePhotoRules.failingIndices(bestDistances: ReferencePhotoRules.leaveOneOutBestDistances(matrix: bridged))
-        #expect(failing.isEmpty)
-        #expect(ReferencePhotoRules.nextMinimum(current: 4, photoCount: 4, anyFailing: !failing.isEmpty) == 4)
+        #expect(minimum(for: bridged) == 3)   // the extra angle fixed it: back down
+
+        // removing the bridge photo brings the odd set back
+        #expect(minimum(for: odd) == 4)
+        // removing the odd photo leaves a consistent set
+        #expect(minimum(for: consistent) == 3)
+
+        // a 4th photo that doesn't help pushes it to 5
+        let stillOdd: [[Float]] = [
+            [0, 0.3, 0.9, 0.3],
+            [0.3, 0, 0.8, 0.3],
+            [0.9, 0.8, 0, 0.9],
+            [0.3, 0.3, 0.9, 0],
+        ]
+        #expect(minimum(for: stillOdd) == 5)
     }
 
     @Test("explanation only appears once the minimum is raised, and says what to do")
@@ -94,10 +113,10 @@ struct ReferencePhotoRulesTests {
         #expect(ReferencePhotoRules.explanation(minimum: 5, photoCount: 5)?.contains("uses 5 photos") == true)
     }
 
-    @Test("updatedMinimum leaves the minimum alone with fewer than 3 (or undecodable) prints")
-    func updatedMinimumGuards() {
-        #expect(ReferencePhotoRules.updatedMinimum(forReferencePrints: [], current: 3) == 3)
-        #expect(ReferencePhotoRules.updatedMinimum(forReferencePrints: [Data([1]), Data([2])], current: 3) == 3)
-        #expect(ReferencePhotoRules.updatedMinimum(forReferencePrints: [Data([1]), Data([2]), Data([3])], current: 4) == 4)
+    @Test("recomputedMinimum is the base 3 with fewer than 3 (or undecodable) prints")
+    func recomputedMinimumGuards() {
+        #expect(ReferencePhotoRules.recomputedMinimum(forReferencePrints: []) == 3)
+        #expect(ReferencePhotoRules.recomputedMinimum(forReferencePrints: [Data([1]), Data([2])]) == 3)
+        #expect(ReferencePhotoRules.recomputedMinimum(forReferencePrints: [Data([1]), Data([2]), Data([3])]) == 3)
     }
 }

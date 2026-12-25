@@ -1,10 +1,12 @@
 //
 //  ReferencePhotoRules.swift  ·  Phase 2: how many reference photos an exactMatch checkpoint needs.
 //
-//  Base rules: at least 3, at most 5. Adaptive minimum: once a checkpoint has 3 photos, a
-//  leave-one-out self-consistency check asks "would each reference photo clear this checkpoint
-//  against the others?" (same score curve and clear threshold as play, MatchPolicy.default). If any
-//  fails, the checkpoint's minimum goes up to 4, then 5. The minimum never goes back down.
+//  Base rules: at least 3, at most 5. Adaptive minimum: once a checkpoint has 3 or more photos, a
+//  leave-one-out self-consistency check asks "would each reference photo match the others?" using
+//  the play score curve but its own cutoff, MatchPolicy.consistencyThreshold (0.70, not the 0.85
+//  clear threshold). If any photo fails, the checkpoint needs one more photo than it has (so 4, then
+//  5). The minimum is recomputed from the current photos every time one is added or removed, so
+//  it can go back down (for example when an extra angle bridges two very different photos).
 //
 //  The decision logic is pure (distances in, numbers out) so it's unit-tested without Vision.
 //  Only feature prints are stored, not the original images, so the check compares stored prints
@@ -32,19 +34,21 @@ nonisolated enum ReferencePhotoRules {
         }
     }
 
-    /// Indices of reference photos that would NOT clear against the others at `clearThreshold`.
-    static func failingIndices(bestDistances: [Float], policy: MatchPolicy = .default) -> [Int] {
-        bestDistances.indices.filter { i in
-            VisionMatcher.score(forDistance: bestDistances[i], strong: policy.strong, weak: policy.weak) < policy.clearThreshold
+    /// Indices of reference photos whose best match among the others scores below
+    /// `threshold` (default `policy.consistencyThreshold`).
+    static func failingIndices(bestDistances: [Float], policy: MatchPolicy = .default, threshold: Double? = nil) -> [Int] {
+        let cutoff = threshold ?? policy.consistencyThreshold
+        return bestDistances.indices.filter { i in
+            VisionMatcher.score(forDistance: bestDistances[i], strong: policy.strong, weak: policy.weak) < cutoff
         }
     }
 
-    /// The next minimum after a check. Only checked once the photo count has reached the
-    /// current minimum (and at least the base 3); a failure raises it by one, up to 5.
-    static func nextMinimum(current: Int, photoCount: Int, anyFailing: Bool) -> Int {
-        let current = effectiveMinimum(stored: current)
-        guard anyFailing, photoCount >= current, photoCount >= baseMinimum, current < maximum else { return current }
-        return current + 1
+    /// The minimum for the photos as they are now (stateless, so it can fall as well as rise).
+    /// Fewer than 3 photos, or a consistent set: 3. An inconsistent set needs one more photo than
+    /// it has, capped at 5.
+    static func minimum(photoCount: Int, anyFailing: Bool) -> Int {
+        guard anyFailing, photoCount >= baseMinimum else { return baseMinimum }
+        return min(maximum, photoCount + 1)
     }
 
     /// Calm editor text for a raised minimum; nil at the base minimum.
@@ -57,13 +61,13 @@ nonisolated enum ReferencePhotoRules {
         return "This checkpoint uses \(minimum) photos because some of them look quite different from each other."
     }
 
-    /// Run the check on a checkpoint's stored prints and return its next minimum.
-    /// Needs Vision to decode the prints (so it isn't unit-tested directly).
-    static func updatedMinimum(forReferencePrints prints: [Data], current: Int, policy: MatchPolicy = .default) -> Int {
+    /// Run the check on a checkpoint's stored prints and return its minimum right now.
+    /// Needs Vision to decode the prints (so it isn't unit-tested directly; the rules above are).
+    static func recomputedMinimum(forReferencePrints prints: [Data], policy: MatchPolicy = .default) -> Int {
         guard prints.count >= baseMinimum,
               let matrix = VisionMatcher.pairwiseDistanceMatrix(forReferencePrints: prints),
-              matrix.count >= baseMinimum else { return effectiveMinimum(stored: current) }
+              matrix.count >= baseMinimum else { return baseMinimum }
         let failing = failingIndices(bestDistances: leaveOneOutBestDistances(matrix: matrix), policy: policy)
-        return nextMinimum(current: current, photoCount: prints.count, anyFailing: !failing.isEmpty)
+        return minimum(photoCount: prints.count, anyFailing: !failing.isEmpty)
     }
 }
