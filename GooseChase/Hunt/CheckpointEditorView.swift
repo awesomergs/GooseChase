@@ -17,6 +17,9 @@ struct CheckpointEditorView: View {
     /// Advisory-only feedback (Phase 1 step 5) on the most recently added reference photo.
     @State private var qualityWarnings: [ReferencePhotoQuality.Warning] = []
 
+    /// Phase 2 step 2: calm, never-blocking nudge about the spread of reference angles.
+    @State private var angleAdvice: ReferenceAngleAdvice.Advice?
+
     @FocusState private var isEditingText: Bool
 
     var body: some View {
@@ -107,6 +110,14 @@ struct CheckpointEditorView: View {
                     .padding(.vertical, 2)
                 }
 
+                // Phase 2 step 2: angle nudge (in-between angles, or a different side).
+                if let angleAdvice {
+                    Label(angleAdvice.message, systemImage: angleAdvice.symbol)
+                        .font(.subheadline)
+                        .foregroundStyle(Brand.textSecondary)
+                        .padding(.vertical, 2)
+                }
+
             } header: {
                 Text("02 · Add reference photos")
             } footer: {
@@ -143,6 +154,7 @@ struct CheckpointEditorView: View {
                let image = UIImage(data: data) {
                 capturedImages = [image]
             }
+            updateAngleAdvice()
         }
     }
 
@@ -195,11 +207,20 @@ struct CheckpointEditorView: View {
                 }
                 checkpoint.referenceLabels = Array(mergedLabels.prefix(15))
                 qualityWarnings = newWarnings
+                updateAngleAdvice()
             } catch {
                 errorMessage = "Couldn't process photo — try again."
                 print("⚠️ VisionMatcher.makeReferencePrint failed: \(error)")
             }
         }
+    }
+
+    private func updateAngleAdvice() {
+        let prints = checkpoint.referencePrints
+        angleAdvice = ReferenceAngleAdvice.advice(
+            forPairwiseDistances: VisionMatcher.pairwiseDistances(forReferencePrints: prints),
+            photoCount: prints.count
+        )
     }
 
     /// Returns a ≤300 px JPEG for use as a thumbnail. Never stores full-size images per SPEC §11.

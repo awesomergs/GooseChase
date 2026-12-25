@@ -67,10 +67,18 @@ nonisolated enum VisionMatcher {
     /// not a tuned value — the evaluation harness (docs/phase1/EVAL.md) is what decides
     /// whether using it actually helps before anyone turns it on.
     static func suggestedClearThreshold(forReferencePrints referencePrints: [Data]) -> Double? {
+        let distances = pairwiseDistances(forReferencePrints: referencePrints)
+        guard referencePrints.count >= 2 else { return nil }
+        return suggestedClearThreshold(forPairwiseDistances: distances)
+    }
+
+    /// Feature-print distance between every pair of reference photos (empty with fewer than 2
+    /// decodable prints). Shared by the threshold heuristic and the Phase 2 angle nudges.
+    static func pairwiseDistances(forReferencePrints referencePrints: [Data]) -> [Float] {
         let prints = referencePrints.compactMap {
             try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: $0)
         }
-        guard prints.count >= 2 else { return nil }
+        guard prints.count >= 2 else { return [] }
         var distances: [Float] = []
         for i in 0..<prints.count {
             for j in (i + 1)..<prints.count {
@@ -80,7 +88,7 @@ nonisolated enum VisionMatcher {
                 }
             }
         }
-        return suggestedClearThreshold(forPairwiseDistances: distances)
+        return distances
     }
 
     /// The distances-only half of the above, so the math can be unit-tested without needing

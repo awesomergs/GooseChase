@@ -18,6 +18,7 @@ Unit tests for the pure logic in the app, written with **Swift Testing** (`impor
 | `MatchPipelineTests.swift` | `MatchPolicy.default` reproduces Phase 0's hardcoded constants exactly; `MatchPipeline.evaluateExactMatch`/`evaluateObject`'s pure/no-image-needed cases |
 | `SuggestedThresholdTests.swift` | `VisionMatcher.suggestedClearThreshold` (pure, distances in); `VerifyCameraView`'s per-checkpoint policy resolution |
 | `ReferencePhotoQualityTests.swift` | `ReferencePhotoQuality`'s pure warning thresholds, plus its Core Image measurements (brightness, edge strength) against synthetic images — no CoreML needed, unlike feature prints/classification |
+| `ReferenceAngleAdviceTests.swift` | `ReferenceAngleAdvice` thresholds (in-between vs near-duplicate nudges, edges, photo cap) |
 | `MatchingEvaluationTests.swift` | The Phase 1 evaluation harness itself: skips cleanly with no `EvalData/`, runs end-to-end on a synthetic mini-dataset, detects when this environment can't run Vision/CoreML at all and degrades gracefully instead of failing (see its `visionIsAvailable` doc comment) |
 
 ## Run from Xcode
