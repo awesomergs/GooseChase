@@ -23,6 +23,12 @@ struct HuntFinishedView: View {
                 .font(.system(size: 56, weight: .heavy, design: .rounded).monospacedDigit())
                 .contentTransition(.numericText())
 
+            if session.hintsUsed > 0 {
+                Label("\(session.hintsUsed) \(session.hintsUsed == 1 ? "hint" : "hints") used (+\(mmss(session.hintPenaltyTotal)))",
+                      systemImage: "lightbulb.fill")
+                    .font(.subheadline.weight(.semibold))
+            }
+
             ScrollView {
                 splitTimes
                     .brandCard(.onSky)
@@ -66,6 +72,11 @@ struct HuntFinishedView: View {
                         .symbolRenderingMode(.palette)
                         .foregroundStyle(Brand.textPrimary, Brand.success)
                     Spacer()
+                    if session.usedHint(at: index) {
+                        Image(systemName: "lightbulb.fill")
+                            .foregroundStyle(Brand.textSecondary)
+                            .accessibilityLabel("Hint used")
+                    }
                     if session.splits.indices.contains(index) {
                         Text(mmss(session.splits[index]))
                             .monospacedDigit()

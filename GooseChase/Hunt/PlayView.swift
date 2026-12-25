@@ -32,6 +32,7 @@ struct PlayView: View {
 
     @State private var cameraCheckpoint: Checkpoint?
     @State private var showLeaderboard = false
+    @State private var confirmingHint = false
     /// Current countdown number (3, 2, 1). Nil when not counting down.
     @State private var countdown: Int? = nil
 
@@ -116,6 +117,7 @@ struct PlayView: View {
             rankPill
             StatusPill { Text("Checkpoint \(session.progressText)") }
             clueCard
+            hintSection
             Spacer()
             HStack {
                 GooseView(mood: .waiting)
@@ -186,6 +188,42 @@ struct PlayView: View {
                 .padding(.vertical, 4)
                 .background(Brand.orange, in: Capsule())
                 .animation(.spring(duration: 0.3), value: rank)
+        }
+    }
+
+    /// Phase 2 step 3: optional hint. Revealing costs +30 s, so it needs a confirmation.
+    @ViewBuilder
+    private var hintSection: some View {
+        if let hint = session.current?.trimmedHint {
+            if session.isCurrentHintRevealed {
+                VStack(spacing: 6) {
+                    Label("Hint (+\(Int(HuntSession.hintPenalty)) s)", systemImage: "lightbulb.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Brand.textSecondary)
+                    Text(hint)
+                        .font(.body)
+                        .foregroundStyle(Brand.textPrimary)
+                        .multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .brandCard(.onSky)
+            } else {
+                Button {
+                    confirmingHint = true
+                } label: {
+                    Label("Hint", systemImage: "lightbulb")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 6)
+                }
+                .buttonStyle(.glass)
+                .accessibilityHint("Reveals a hint and adds \(Int(HuntSession.hintPenalty)) seconds to your time")
+                .confirmationDialog("Reveal the hint?", isPresented: $confirmingHint, titleVisibility: .visible) {
+                    Button("Reveal hint (+\(Int(HuntSession.hintPenalty)) s)") { session.useHint() }
+                    Button("Keep guessing", role: .cancel) {}
+                } message: {
+                    Text("It adds \(Int(HuntSession.hintPenalty)) seconds to your time for this checkpoint.")
+                }
+            }
         }
     }
 

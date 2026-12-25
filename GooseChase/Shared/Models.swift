@@ -67,7 +67,16 @@ final class Checkpoint {
     /// photo is added. Only used when MatchPolicy.usePerCheckpointThresholds is on (off by
     /// default); nil until there are at least 2 reference prints.
     var suggestedClearThreshold: Double?
+    /// Phase 2 step 3: optional creator-written hint. Revealing it in play costs
+    /// `HuntSession.hintPenalty` seconds. Optional with a nil default, so existing stores migrate.
+    var hint: String?
     var hunt: Hunt?
+
+    /// The hint with surrounding whitespace removed, or nil when there isn't a real one.
+    var trimmedHint: String? {
+        let t = (hint ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return t.isEmpty ? nil : t
+    }
 
     // MARK: Location (optional; a checkpoint without coordinates is camera-only)
     var latitude: Double?

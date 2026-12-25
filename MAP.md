@@ -93,12 +93,12 @@ ContentView.launch(hunt, startAt) ──► PlayView (3-2-1 countdown) ──►
 |---|---|
 | `CreateTab.swift` | Create tab: your authored hunts (`!isJoined`), New hunt, edit/play solo/share (AirDrop)/delete; defines `HuntRow` (also used by Host). |
 | `HuntEditorView.swift` | Edit a hunt: title, metric tiles, ordered checkpoints (add/delete/reorder); deletes an untouched "New Hunt" on exit. |
-| `CheckpointEditorView.swift` | Edit a checkpoint: clue, up to 3 reference photos → feature prints + classification labels off the main thread, ≤300 px JPEG thumbnail, suggested per-checkpoint threshold; shows (never blocks on) `ReferencePhotoQuality` warnings for the most recent photo. |
+| `CheckpointEditorView.swift` | Edit a checkpoint: clue, up to 3 reference photos → feature prints + classification labels off the main thread, ≤300 px JPEG thumbnail, suggested per-checkpoint threshold; shows (never blocks on) `ReferencePhotoQuality` warnings for the most recent photo. Optional hint field and calm reference-angle nudges. |
 | `CameraPicker.swift` | `UIImagePickerController` wrapper (camera on device, photo library in Simulator). |
-| `HuntSession.swift` | `@Observable` play state: current index, split times, cleared/advance guard with 3 s auto-advance, quit; the only caller of `LiveActivityManager`. |
-| `PlayView.swift` | Clue screen on the sky (top bar with End + timer, progress segments, clue card, Snap it), race countdown overlay, camera presentation, `quarry://camera`; module-level `mmss(_:)` and `ordinal(_:)`. |
+| `HuntSession.swift` | `@Observable` play state: current index, split times, cleared/advance guard with 3 s auto-advance, quit; the only caller of `LiveActivityManager`.; Phase 2: optional per-checkpoint hint — `useHint()` reveals it once and `split(elapsed:hintUsed:)` adds `hintPenalty` (30 s) to that split and the total; `hintsUsed`. |
+| `PlayView.swift` | Clue screen on the sky (top bar with End + timer, progress segments, clue card, Snap it), race countdown overlay, camera presentation, `quarry://camera`; module-level `mmss(_:)` and `ordinal(_:)`. Phase 2: glass "Hint" control (confirmation, +30 s) when the checkpoint has a hint. |
 | `CheckpointClearedView.swift` | "Honk! Checkpoint N cleared" screen with thumbnail, split time, Next clue/Finish. |
-| `HuntFinishedView.swift` | Finish screen: total time, per-checkpoint splits, photo grid (or leaderboard when racing), Done. |
+| `HuntFinishedView.swift` | Finish screen: total time, per-checkpoint splits, photo grid (or leaderboard when racing), Done. Shows hints used and the penalty. |
 | `HuntPackage+SwiftData.swift` | `HuntPackage(hunt:)` and `importHunt(into:)` (upsert by `shareID`). |
 
 ### `GooseChase/Nearby/` (joining + hosting)
@@ -143,7 +143,7 @@ ContentView.launch(hunt, startAt) ──► PlayView (3-2-1 countdown) ──►
 | File | What it does |
 |---|---|
 | `Models.swift` | SwiftData `Hunt` (title, shareID, hostName, isJoined, bestTime, checkpoints, `isPlayable`) and `Checkpoint` (clue, kind, referencePrints, thumbnail, targetLabel, optional location, `isReady`; Phase 1: `suggestedClearThreshold: Double?`, `referenceLabels: [String]`); `CheckpointKind`. |
-| `HuntPackage.swift` | Codable/Transferable `HuntPackage` (formatVersion 3) + `CheckpointPackage`, `UTType.quarryHunt` (`com.quarryapp.hunt`), `load(from:)`. `suggestedClearThreshold`/`referenceLabels` are Optional on the wire so older packages still decode. |
+| `HuntPackage.swift` | Codable/Transferable `HuntPackage` (formatVersion 4) + `CheckpointPackage`, `UTType.quarryHunt` (`com.quarryapp.hunt`), `load(from:)`. `suggestedClearThreshold`/`referenceLabels` are Optional on the wire so older packages still decode.; `CheckpointPackage.hint` is optional so older packages decode. |
 | `RaceMessages.swift` | `PlayerProgress`, `NearbyMessage` (hello/hunt/start/progress/leaderboard), `RoomCode` (make, joinURL, code(from:)), `PlayerIdentity` (UserDefaults id + name). |
 | `HuntActivityAttributes.swift` | Live Activity attributes + `ContentState`; preview samples. **In both targets.** |
 

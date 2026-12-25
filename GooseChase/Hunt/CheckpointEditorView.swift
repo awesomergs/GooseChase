@@ -34,6 +34,19 @@ struct CheckpointEditorView: View {
             }
             .listRowBackground(Brand.surface)
 
+            // MARK: Hint (optional)
+            Section {
+                TextField("Optional hint", text: hintBinding, axis: .vertical)
+                    .focused($isEditingText)
+                    .lineLimit(1...4)
+            } header: {
+                Text("Hint (optional)")
+            } footer: {
+                Text("Players can reveal it for a \(Int(HuntSession.hintPenalty)) second penalty.")
+                    .foregroundStyle(Brand.textSecondary)
+            }
+            .listRowBackground(Brand.surface)
+
             // MARK: Reference photos
             Section {
                 // Thumbnail strip — shows images captured in this session.
@@ -213,6 +226,11 @@ struct CheckpointEditorView: View {
                 print("⚠️ VisionMatcher.makeReferencePrint failed: \(error)")
             }
         }
+    }
+
+    private var hintBinding: Binding<String> {
+        Binding(get: { checkpoint.hint ?? "" },
+                set: { checkpoint.hint = $0.isEmpty ? nil : $0 })
     }
 
     private func updateAngleAdvice() {

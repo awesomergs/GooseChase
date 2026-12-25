@@ -22,6 +22,11 @@ final class HuntSession {
     /// and guards `advance()` so the button tap and the 3s timer can't both move forward.
     private(set) var isAwaitingAdvance = false
 
+    /// Phase 2 step 3: seconds added to a checkpoint's split (and so the total) when its hint is used.
+    nonisolated static let hintPenalty: TimeInterval = 30
+    /// 0-based indices of checkpoints whose hint was revealed this run.
+    private(set) var hintedIndices: Set<Int> = []
+
     private var lastClearDate = Date.now
     private var advanceTask: Task<Void, Never>?
 
@@ -34,6 +39,28 @@ final class HuntSession {
     var lastSplit: TimeInterval? { splits.last }
     /// Total play time (sum of all splits); frozen once the hunt finishes.
     var totalTime: TimeInterval { splits.reduce(0, +) }
+    /// How many hints were revealed this run.
+    var hintsUsed: Int { hintedIndices.count }
+    /// Total seconds of hint penalty included in `totalTime`.
+    var hintPenaltyTotal: TimeInterval { Double(hintsUsed) * Self.hintPenalty }
+    /// Whether the checkpoint being played has had its hint revealed.
+    var isCurrentHintRevealed: Bool { hintedIndices.contains(currentIndex) }
+    /// Whether checkpoint `index` (0-based) used its hint.
+    func usedHint(at index: Int) -> Bool { hintedIndices.contains(index) }
+
+    /// Pure timing math: a checkpoint's split is its elapsed time plus the penalty if a hint was used.
+    nonisolated static func split(elapsed: TimeInterval, hintUsed: Bool) -> TimeInterval {
+        max(0, elapsed) + (hintUsed ? hintPenalty : 0)
+    }
+
+    /// Reveal the current checkpoint's hint (the +30 s is charged once, however often it's viewed).
+    /// Returns false when there's no hint to reveal.
+    @discardableResult
+    func useHint() -> Bool {
+        guard !isFinished, !isAwaitingAdvance, current?.trimmedHint != nil else { return false }
+        hintedIndices.insert(currentIndex)
+        return true
+    }
 
     func start() {
         advanceTask?.cancel()
@@ -44,6 +71,7 @@ final class HuntSession {
         lastClearDate = .now
         isFinished = false
         splits = []
+        hintedIndices = []
         lastClearedNumber = 0
         HuntSession.active = self   // for Siri ("What's my clue?")
         LiveActivityManager.shared.start(
@@ -56,9 +84,8 @@ final class HuntSession {
     /// Call when Vision clears the current checkpoint. Records the split, pops the Live
     /// Activity open, and arms a 3-second auto-advance. The "Next clue"/"Finish" button
     /// calls `advance()` sooner; whichever fires first wins (see `isAwaitingAdvance`).
-    func clearCurrent() {
-        let now = Date.now
-        splits.append(now.timeIntervalSince(lastClearDate))
+    func clearCurrent(at now: Date = .now) {
+        splits.append(Self.split(elapsed: now.timeIntervalSince(lastClearDate), hintUsed: isCurrentHintRevealed))
         lastClearDate = now
         lastClearedNumber = currentIndex + 1
         isAwaitingAdvance = true

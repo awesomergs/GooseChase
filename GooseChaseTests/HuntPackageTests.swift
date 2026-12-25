@@ -174,3 +174,88 @@ struct NearbyMessageTests {
         #expect(throws: (any Error).self) { try NearbyMessage.decode(Data()) }
     }
 }
+
+@MainActor
+@Suite("Hints (Phase 2 step 3)")
+struct HintTests {
+
+    @Test("package round-trips a hint, and nil hint stays nil")
+    func roundTrip() throws {
+        var pkg = HuntPackageTests.sample()
+        pkg.checkpoints[0].hint = "Look near the cold things 🧊"
+        let decoded = try JSONDecoder().decode(HuntPackage.self, from: JSONEncoder().encode(pkg))
+        #expect(decoded == pkg)
+        #expect(decoded.checkpoints[0].hint == "Look near the cold things 🧊")
+        #expect(decoded.checkpoints[1].hint == nil)
+    }
+
+    @Test("an older package with no hint key still decodes")
+    func oldPackageDecodes() throws {
+        let pkg = HuntPackageTests.sample()
+        let data = try JSONEncoder().encode(pkg)
+        var json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        var cps = try #require(json["checkpoints"] as? [[String: Any]])
+        for i in cps.indices { cps[i].removeValue(forKey: "hint") }
+        json["checkpoints"] = cps
+        let stripped = try JSONSerialization.data(withJSONObject: json)
+        let decoded = try JSONDecoder().decode(HuntPackage.self, from: stripped)
+        #expect(decoded.checkpoints.allSatisfy { $0.hint == nil })
+    }
+
+    @Test("Hunt → package → Hunt keeps the hint; blank hints are dropped")
+    func swiftDataConversion() {
+        let hunt = Hunt(title: "H")
+        let a = Checkpoint(order: 0, clue: "a", kind: .exactMatch); a.hint = "  warm  "
+        let b = Checkpoint(order: 1, clue: "b", kind: .exactMatch); b.hint = "   "
+        hunt.checkpoints = [a, b]
+        let pkg = HuntPackage(hunt: hunt)
+        #expect(pkg.formatVersion == 4)
+        #expect(pkg.checkpoints[0].hint == "warm")
+        #expect(pkg.checkpoints[1].hint == nil)
+    }
+
+    @Test("split math: penalty only when a hint was used, never negative")
+    func splitMath() {
+        #expect(HuntSession.hintPenalty == 30)
+        #expect(HuntSession.split(elapsed: 42, hintUsed: false) == 42)
+        #expect(HuntSession.split(elapsed: 42, hintUsed: true) == 72)
+        #expect(HuntSession.split(elapsed: -5, hintUsed: false) == 0)
+    }
+
+    @Test("session: hint adds 30 s to that split and the total, once, and is counted")
+    func sessionTiming() {
+        let hunt = Hunt(title: "H")
+        let a = Checkpoint(order: 0, clue: "a", kind: .exactMatch); a.hint = "hint a"
+        let b = Checkpoint(order: 1, clue: "b", kind: .exactMatch)
+        let c = Checkpoint(order: 2, clue: "c", kind: .exactMatch); c.hint = "hint c"
+        hunt.checkpoints = [a, b, c]
+        let session = HuntSession(hunt: hunt)
+        session.start()
+        let t0 = Date.now
+
+        #expect(session.useHint() == true)
+        #expect(session.useHint() == true)       // viewing again doesn't double charge
+        #expect(session.hintsUsed == 1)
+        session.clearCurrent(at: t0.addingTimeInterval(10))
+        session.advance()
+
+        #expect(session.useHint() == false)      // checkpoint b has no hint
+        session.clearCurrent(at: t0.addingTimeInterval(25))
+        session.advance()
+
+        #expect(session.useHint() == true)
+        session.clearCurrent(at: t0.addingTimeInterval(40))
+        session.advance()
+
+        #expect(session.isFinished)
+        #expect(session.splits.count == 3)
+        // ~10+30, ~15, ~15+30 (the first split also includes the tiny gap between start() and t0)
+        #expect(abs(session.splits[0] - 40) < 1)
+        #expect(abs(session.splits[1] - 15) < 1)
+        #expect(abs(session.splits[2] - 45) < 1)
+        #expect(session.hintsUsed == 2)
+        #expect(session.hintPenaltyTotal == 60)
+        #expect(abs(session.totalTime - 100) < 1.5)
+        #expect(session.usedHint(at: 0) && !session.usedHint(at: 1) && session.usedHint(at: 2))
+    }
+}

@@ -32,6 +32,8 @@ nonisolated struct CheckpointPackage: Codable, Sendable, Hashable {
     var longitude: Double?
     var radiusMeters: Double
     var requiresLocation: Bool
+    /// Phase 2 step 3. Optional so older (formatVersion < 4) packages decode fine without it.
+    var hint: String? = nil
 }
 
 extension UTType {
