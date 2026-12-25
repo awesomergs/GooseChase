@@ -19,26 +19,33 @@ Built in about 8 hours at the iOSC Fall 2026 Hackathon with Swift and SwiftUI, f
 | **ActivityKit** | A Live Activity on the Lock Screen, in the Dynamic Island, and in the **Apple Watch Smart Stack**, with an animated goose that turns green when you clear a checkpoint. Tapping it opens the camera. |
 | **App Intents** | "What's my clue in GooseChase" (Siri reads the clue), "Snap it" (opens the camera; works with the Action Button), and "Join a game". These also appear in Spotlight and Shortcuts. |
 | **SwiftData** | Saves hunts, checkpoints, reference prints, best times and recent games. |
-| **Liquid Glass + Icon Composer** | Glass controls and cards over a sky-and-grass look, plus a layered app icon with dark and tinted versions. |
+| **Liquid Glass + Icon Composer** | Glass controls over a sky-and-grass look, plus a layered app icon with dark and tinted versions. |
 | **Transferable / UTType** | Share a hunt as a `.quarryhunt` file over AirDrop. |
 
 ## Running it
 - Xcode 26, iOS 26, a real iPhone (the camera, Live Activities and nearby play need a device).
-- Open `Quarry.xcodeproj`, choose the **Quarry** scheme, set Signing to your own team, then build and run.
+- Open `GooseChase.xcodeproj`, choose the **GooseChase** scheme, set Signing to your own team, then build and run.
 - For nearby play, install on two or more phones and allow **Local Network** when asked.
-- The code and project are named **Quarry**, the hackathon codename. The app shows as **GooseChase**.
 
 ## Project map
-- `Quarry/Hunt/`: create, play, cleared and finished screens, and the hunt session
-- `Quarry/Nearby/`: Join and Host tabs, lobby, QR, MultipeerConnectivity session
-- `Quarry/Vision/`: camera and Vision matching
-- `Quarry/Design/`: theme, sky and grass scene, the goose mascot (`GooseView`)
-- `Quarry/Intents/`: Siri, Shortcuts and Action Button intents
-- `QuarryWidgets/`: Live Activity, Dynamic Island and Apple Watch layouts
+- `GooseChase/Hunt/`: create, play, cleared and finished screens, and the hunt session
+- `GooseChase/Nearby/`: Join and Host tabs, lobby, QR, MultipeerConnectivity session
+- `GooseChase/Vision/`: camera and Vision matching
+- `GooseChase/Design/`: theme, sky and grass scene, the goose mascot (`GooseView`)
+- `GooseChase/Intents/`: Siri, Shortcuts and Action Button intents
+- `GooseChaseWidgets/`: Live Activity, Dynamic Island and Apple Watch layouts
 
-See `MAP.md`, `SPEC.md` and `DESIGN.md` for details.
+See `MAP.md` (every file and how the flows connect) and `DESIGN.md` (the design system). `PLAN.md` and `SPEC.md` are the archived hackathon planning docs.
 
-## What's next
-- Smarter matching: combine feature prints with on-device object labels, and set the match threshold per checkpoint.
-- More game modes: team races and timed rounds.
-- Share hunts online with CloudKit (beyond nearby play and AirDrop).
+## Credits
+GooseChase was built at the **iOSC Fall 2026 Hackathon** (Sunday, November 8, 2026) with two teammates. Since then, it's continued **solo as a portfolio project**: clean-up, documentation, tests and CI first, then matching quality and new gameplay (see the roadmap below).
+
+## Status / roadmap
+The project, targets, folders and scheme have all been renamed from the hackathon codename **Quarry** to **GooseChase**, keeping the `quarry://` link scheme, the `com.quarryapp.hunt` file type and the `_quarry-hunt` Bonjour service so existing QR codes and builds keep working.
+
+| Phase | Focus | Highlights |
+|---|---|---|
+| **0 · Clean-up** (now) | Make the codebase easy to work on | Delete dead code, merge the two design systems into one (glass only on controls), rename to GooseChase, add unit tests and CI. Plans live in `docs/phase0/`. |
+| **1 · Matching quality** | Make "the camera is the referee" trustworthy | A labeled photo set and evaluation harness, per-checkpoint thresholds from the spread of the reference photos, Vision classification labels as a second signal, feedback to creators when reference photos are weak. |
+| **2 · Gameplay** | More ways to play | Location checkpoints, hints with a time penalty, team mode, a revived live leaderboard with sturdier reconnects, a shareable results card, on-device clue suggestions with the Foundation Models framework. |
+| **Later** | Needs a paid Apple Developer account | TestFlight, CloudKit sharing of hunts online, an App Clip for joining without installing. |
