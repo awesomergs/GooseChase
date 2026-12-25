@@ -6,6 +6,7 @@
 
 import SwiftUI
 import SwiftData
+import CoreLocation
 
 struct CheckpointEditorView: View {
     @Bindable var checkpoint: Checkpoint
@@ -19,6 +20,11 @@ struct CheckpointEditorView: View {
 
     /// Phase 2 step 2: calm, never-blocking nudge about the spread of reference angles.
     @State private var angleAdvice: ReferenceAngleAdvice.Advice?
+
+    /// Phase 2 step 5: pinning the checkpoint to the creator's current location.
+    @State private var tracker = LocationTracker()
+    @State private var isPinning = false
+    @State private var pinMessage: String?
 
     @FocusState private var isEditingText: Bool
 
@@ -46,6 +52,9 @@ struct CheckpointEditorView: View {
                     .foregroundStyle(Brand.textSecondary)
             }
             .listRowBackground(Brand.surface)
+
+            // MARK: Location (optional)
+            locationSection
 
             // MARK: Reference photos
             Section {
@@ -225,6 +234,85 @@ struct CheckpointEditorView: View {
                 errorMessage = "Couldn't process photo — try again."
                 print("⚠️ VisionMatcher.makeReferencePrint failed: \(error)")
             }
+        }
+    }
+
+    @ViewBuilder
+    private var locationSection: some View {
+        Section {
+            if let coordinate = checkpoint.coordinate {
+                Label(String(format: "Pinned at %.5f, %.5f", coordinate.latitude, coordinate.longitude),
+                      systemImage: "mappin.and.ellipse")
+                    .font(.subheadline)
+                Stepper(value: radiusBinding, in: LocationGeofence.radiusRange, step: 5) {
+                    Text("Range: \(Int(checkpoint.radiusMeters)) m")
+                }
+                Toggle("Only clear within range", isOn: $checkpoint.requiresLocation)
+                Button("Remove pin", role: .destructive) {
+                    checkpoint.coordinate = nil
+                    checkpoint.requiresLocation = false
+                    pinMessage = nil
+                }
+            }
+            if isPinning {
+                HStack(spacing: 10) {
+                    ProgressView()
+                    Text("Finding your location…")
+                        .font(.subheadline)
+                        .foregroundStyle(Brand.textSecondary)
+                }
+            } else {
+                Button {
+                    isEditingText = false
+                    pinCurrentLocation()
+                } label: {
+                    Label(checkpoint.coordinate == nil ? "Pin to my current location" : "Move pin to here",
+                          systemImage: "location.fill")
+                }
+            }
+            if let pinMessage {
+                Label(pinMessage, systemImage: "info.circle")
+                    .font(.subheadline)
+                    .foregroundStyle(Brand.textSecondary)
+            }
+        } header: {
+            Text("Location (optional)")
+        } footer: {
+            Text("Stand where players should be. With \"Only clear within range\" on, players must be close to clear this checkpoint. Leave it off and the checkpoint works anywhere.")
+                .foregroundStyle(Brand.textSecondary)
+        }
+        .listRowBackground(Brand.surface)
+        .onDisappear { tracker.stop() }
+    }
+
+    private var radiusBinding: Binding<Double> {
+        Binding(get: { checkpoint.radiusMeters },
+                set: { checkpoint.radiusMeters = LocationGeofence.clampedRadius($0) })
+    }
+
+    /// Waits up to ~15 s for a reasonably precise fix, then pins it. Never blocks editing.
+    private func pinCurrentLocation() {
+        isPinning = true
+        pinMessage = nil
+        tracker.start()
+        Task {
+            defer { isPinning = false; tracker.stop() }
+            for _ in 0..<30 {
+                if tracker.authorizationDenied {
+                    pinMessage = "Location is off for GooseChase. Turn it on in Settings to pin this spot."
+                    return
+                }
+                if let fix = tracker.latest, fix.horizontalAccuracy >= 0,
+                   fix.horizontalAccuracy <= LocationGeofence.maxPinAccuracy {
+                    checkpoint.coordinate = fix.coordinate
+                    if checkpoint.radiusMeters < LocationGeofence.radiusRange.lowerBound {
+                        checkpoint.radiusMeters = LocationGeofence.defaultRadius
+                    }
+                    return
+                }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+            pinMessage = "Couldn't get a precise location. GPS is weak indoors, so try stepping outside or near a window."
         }
     }
 

@@ -33,6 +33,8 @@ struct PlayView: View {
     @State private var cameraCheckpoint: Checkpoint?
     @State private var showLeaderboard = false
     @State private var confirmingHint = false
+    /// Phase 2 step 5: live location, only running on a checkpoint that requires it.
+    @State private var tracker = LocationTracker()
     /// Current countdown number (3, 2, 1). Nil when not counting down.
     @State private var countdown: Int? = nil
 
@@ -60,7 +62,7 @@ struct PlayView: View {
         }
         // Tapping the Live Activity / Dynamic Island opens quarry://camera.
         .onOpenURL { url in
-            if url.host == "camera" { cameraCheckpoint = session.current }
+            if url.host == "camera" { openCamera() }
         }
         .sheet(isPresented: $showLeaderboard) {
             NavigationStack { LeaderboardView() }
@@ -72,6 +74,8 @@ struct PlayView: View {
             }
         }
         .task { await runCountdown() }
+        .task(id: session.currentIndex) { updateTracking() }
+        .onDisappear { tracker.stop() }
         .fontDesign(.rounded)
     }
 
@@ -118,6 +122,7 @@ struct PlayView: View {
             StatusPill { Text("Checkpoint \(session.progressText)") }
             clueCard
             hintSection
+            locationSection
             Spacer()
             HStack {
                 GooseView(mood: .waiting)
@@ -125,7 +130,7 @@ struct PlayView: View {
                 Spacer()
             }
             Button {
-                cameraCheckpoint = session.current
+                openCamera()
             } label: {
                 Label("Snap it", systemImage: "camera.fill")
                     .font(.headline)
@@ -133,6 +138,7 @@ struct PlayView: View {
                     .foregroundStyle(Brand.ink)
             }
             .gooseProminent()
+            .disabled(!canOpenCamera)
         }
         .padding(24)
         .foregroundStyle(.white)
@@ -188,6 +194,45 @@ struct PlayView: View {
                 .padding(.vertical, 4)
                 .background(Brand.orange, in: Capsule())
                 .animation(.spring(duration: 0.3), value: rank)
+        }
+    }
+
+    // MARK: Location checkpoints (Phase 2 step 5)
+
+    /// The current checkpoint, only when it must be cleared in range (needs a pinned spot too).
+    private var locationGated: Checkpoint? {
+        guard let cp = session.current,
+              LocationGeofence.isRequired(requiresLocation: cp.requiresLocation, hasCoordinate: cp.coordinate != nil)
+        else { return nil }
+        return cp
+    }
+
+    private var canOpenCamera: Bool {
+        guard let cp = locationGated else { return true }
+        return tracker.status(for: cp).allowsClearing
+    }
+
+    private func openCamera() {
+        guard canOpenCamera else { return }
+        cameraCheckpoint = session.current
+    }
+
+    private func updateTracking() {
+        if locationGated != nil { tracker.start() } else { tracker.stop() }
+    }
+
+    @ViewBuilder
+    private var locationSection: some View {
+        if let cp = locationGated {
+            let status = tracker.status(for: cp)
+            Label(LocationGeofence.message(for: status),
+                  systemImage: status.allowsClearing ? "location.fill" : "location")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(Brand.textPrimary)
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .brandCard(.onSky)
+                .accessibilityElement(children: .combine)
         }
     }
 

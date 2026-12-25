@@ -20,6 +20,7 @@ Unit tests for the pure logic in the app, written with **Swift Testing** (`impor
 | `ReferencePhotoQualityTests.swift` | `ReferencePhotoQuality`'s pure warning thresholds, plus its Core Image measurements (brightness, edge strength) against synthetic images — no CoreML needed, unlike feature prints/classification |
 | `ReferenceAngleAdviceTests.swift` | `ReferenceAngleAdvice` thresholds (in-between vs near-duplicate nudges, edges, photo cap) |
 | `ResultsCardTests.swift` | `ResultsCardRenderer` draws the card via ImageRenderer (size, many splits); also writes sample PNGs to `docs/phase2/review/` |
+| `LocationGeofenceTests.swift` | Pure geofence rules: haversine, required-only-with-pin, range edges, weak signal vs out of range, denied, radius clamp, messages |
 | `MatchingEvaluationTests.swift` | The Phase 1 evaluation harness itself: skips cleanly with no `EvalData/`, runs end-to-end on a synthetic mini-dataset, detects when this environment can't run Vision/CoreML at all and degrades gracefully instead of failing (see its `visionIsAvailable` doc comment) |
 
 ## Run from Xcode
