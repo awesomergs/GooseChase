@@ -1,0 +1,69 @@
+//
+//  ReferencePhotoRules.swift  ·  Phase 2: how many reference photos an exactMatch checkpoint needs.
+//
+//  Base rules: at least 3, at most 5. Adaptive minimum: once a checkpoint has 3 photos, a
+//  leave-one-out self-consistency check asks "would each reference photo clear this checkpoint
+//  against the others?" (same score curve and clear threshold as play, MatchPolicy.default). If any
+//  fails, the checkpoint's minimum goes up to 4, then 5. The minimum never goes back down.
+//
+//  The decision logic is pure (distances in, numbers out) so it's unit-tested without Vision.
+//  Only feature prints are stored, not the original images, so the check compares stored prints
+//  with each other (whole frame vs whole frame, a little stricter than play, which also tries crops).
+//
+
+import Foundation
+
+nonisolated enum ReferencePhotoRules {
+    static let baseMinimum = 3
+    static let maximum = 5
+
+    /// The minimum to enforce for a stored value (clamped to 3...5, so a bad value can't make a
+    /// checkpoint unfinishable).
+    static func effectiveMinimum(stored: Int) -> Int {
+        min(maximum, max(baseMinimum, stored))
+    }
+
+    /// For each reference photo, its best (smallest) distance to any *other* photo, from a
+    /// symmetric matrix of pairwise distances. Empty with fewer than 2 photos.
+    static func leaveOneOutBestDistances(matrix: [[Float]]) -> [Float] {
+        guard matrix.count >= 2 else { return [] }
+        return matrix.indices.map { i in
+            matrix.indices.filter { $0 != i }.map { matrix[i][$0] }.min() ?? .greatestFiniteMagnitude
+        }
+    }
+
+    /// Indices of reference photos that would NOT clear against the others at `clearThreshold`.
+    static func failingIndices(bestDistances: [Float], policy: MatchPolicy = .default) -> [Int] {
+        bestDistances.indices.filter { i in
+            VisionMatcher.score(forDistance: bestDistances[i], strong: policy.strong, weak: policy.weak) < policy.clearThreshold
+        }
+    }
+
+    /// The next minimum after a check. Only checked once the photo count has reached the
+    /// current minimum (and at least the base 3); a failure raises it by one, up to 5.
+    static func nextMinimum(current: Int, photoCount: Int, anyFailing: Bool) -> Int {
+        let current = effectiveMinimum(stored: current)
+        guard anyFailing, photoCount >= current, photoCount >= baseMinimum, current < maximum else { return current }
+        return current + 1
+    }
+
+    /// Calm editor text for a raised minimum; nil at the base minimum.
+    static func explanation(minimum: Int, photoCount: Int) -> String? {
+        let minimum = effectiveMinimum(stored: minimum)
+        guard minimum > baseMinimum else { return nil }
+        if photoCount < minimum {
+            return "Some of your photos look quite different from each other, so this checkpoint needs \(minimum) photos. Add a photo from an angle between them."
+        }
+        return "This checkpoint uses \(minimum) photos because some of them look quite different from each other."
+    }
+
+    /// Run the check on a checkpoint's stored prints and return its next minimum.
+    /// Needs Vision to decode the prints (so it isn't unit-tested directly).
+    static func updatedMinimum(forReferencePrints prints: [Data], current: Int, policy: MatchPolicy = .default) -> Int {
+        guard prints.count >= baseMinimum,
+              let matrix = VisionMatcher.pairwiseDistanceMatrix(forReferencePrints: prints),
+              matrix.count >= baseMinimum else { return effectiveMinimum(stored: current) }
+        let failing = failingIndices(bestDistances: leaveOneOutBestDistances(matrix: matrix), policy: policy)
+        return nextMinimum(current: current, photoCount: prints.count, anyFailing: !failing.isEmpty)
+    }
+}

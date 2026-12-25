@@ -71,7 +71,7 @@ struct HuntEditorView: View {
                                     .font(.headline)
                                     .foregroundStyle(cp.clue.isEmpty ? Brand.textSecondary : Brand.textPrimary)
                                     .fixedSize(horizontal: false, vertical: true)
-                                Label(cp.isReady ? "Ready to play" : "Needs reference photos",
+                                Label(cp.isReady ? "Ready to play" : "Needs \(cp.effectiveMinimumPhotos) reference photos (\(cp.referencePrints.count) added)",
                                       systemImage: cp.isReady ? "camera.fill" : "camera.badge.ellipsis")
                                     .font(.subheadline)
                                     .foregroundStyle(Brand.textSecondary)

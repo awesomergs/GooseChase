@@ -36,6 +36,8 @@ nonisolated struct CheckpointPackage: Codable, Sendable, Hashable {
     var requiresLocation: Bool
     /// Phase 2 step 3. Optional so older (formatVersion < 4) packages decode fine without it.
     var hint: String? = nil
+    /// Phase 2. Optional so older packages decode; nil means the base minimum.
+    var minReferencePhotos: Int? = nil
 }
 
 extension UTType {

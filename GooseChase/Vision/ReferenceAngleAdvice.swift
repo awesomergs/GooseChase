@@ -25,7 +25,7 @@ nonisolated enum ReferenceAngleAdvice {
     /// ReferencePhotoQuality.nearDuplicateWarning's default so the two never disagree.
     static let nearDuplicateThreshold: Float = 0.12
 
-    static let maxReferencePhotos = 3
+    static let maxReferencePhotos = ReferencePhotoRules.maximum
 
     /// Returns at most one nudge. Needs at least 2 photos (i.e. at least one distance).
     /// Near-duplicates win over "very different" because fixing a duplicate also adds spread.
@@ -39,14 +39,15 @@ nonisolated enum ReferenceAngleAdvice {
                 message: "Two of these photos look almost the same. Try a different side, or a bit closer or farther away."
             )
         }
-        // In-between angles only make sense while there's room to add them. With the 3-photo
-        // cap and at least 2 photos already in, exactly one slot can be left, so the nudge asks
-        // for one angle (a very large spread just means that one matters more).
+        // In-between angles only make sense while there's room to add them (5-photo cap).
         if maxD >= farThreshold, photoCount < maxReferencePhotos {
+            let count = min(maxReferencePhotos - photoCount, maxD >= veryFarThreshold ? 2 : 1)
             return Advice(
-                kind: .addInBetween(count: min(maxReferencePhotos - photoCount, maxD >= veryFarThreshold ? 2 : 1)),
+                kind: .addInBetween(count: count),
                 symbol: "camera.aperture",
-                message: "These photos look quite different. An angle in between would help the camera recognize it."
+                message: count == 1
+                    ? "These photos look quite different. An angle in between would help the camera recognize it."
+                    : "These photos look quite different. One or two angles in between would help the camera recognize it."
             )
         }
         return nil

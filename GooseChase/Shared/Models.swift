@@ -89,6 +89,10 @@ final class Checkpoint {
     /// Phase 2 step 3: optional creator-written hint. Revealing it in play costs
     /// `HuntSession.hintPenalty` seconds. Optional with a nil default, so existing stores migrate.
     var hint: String?
+    /// Phase 2: reference photos this exactMatch checkpoint needs (3...5). Starts at 3 and is
+    /// raised to 4, then 5, when the photos fail the self-consistency check
+    /// (ReferencePhotoRules). Never lowered. A default value, so existing stores migrate.
+    var minReferencePhotos: Int = ReferencePhotoRules.baseMinimum
     var hunt: Hunt?
 
     /// The hint with surrounding whitespace removed, or nil when there isn't a real one.
@@ -117,10 +121,16 @@ final class Checkpoint {
         set { kindRaw = newValue.rawValue }
     }
 
+    /// The photo count this checkpoint needs. Hunts received from someone else only need 1:
+    /// the player can't add photos, so a hunt made before the 3-photo rule must still play.
+    var effectiveMinimumPhotos: Int {
+        hunt?.isJoined == true ? 1 : ReferencePhotoRules.effectiveMinimum(stored: minReferencePhotos)
+    }
+
     /// Ready to play: has what the camera needs to verify it.
     var isReady: Bool {
         switch kind {
-        case .exactMatch: !referencePrints.isEmpty
+        case .exactMatch: referencePrints.count >= effectiveMinimumPhotos
         case .object: !(targetLabel ?? "").isEmpty
         }
     }

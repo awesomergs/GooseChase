@@ -10,7 +10,7 @@ extension HuntPackage {
     /// Flatten a SwiftData Hunt into the wire-format package.
     init(hunt: Hunt) {
         self.init(
-            formatVersion: 5,   // v2 suggestedClearThreshold, v3 referenceLabels, v4 hint, v5 hunt mode
+            formatVersion: 5,   // v2 suggestedClearThreshold, v3 referenceLabels, v4 hint, v5 hunt mode + min reference photos
             shareID: hunt.shareID,
             title: hunt.title,
             hostName: hunt.hostName,
@@ -28,7 +28,8 @@ extension HuntPackage {
                     longitude: cp.longitude,
                     radiusMeters: cp.radiusMeters,
                     requiresLocation: cp.requiresLocation,
-                    hint: cp.trimmedHint
+                    hint: cp.trimmedHint,
+                    minReferencePhotos: cp.minReferencePhotos
                 )
             },
             mode: hunt.isLocationHunt ? hunt.mode.rawValue : nil
@@ -85,6 +86,7 @@ private func makeCheckpoint(from pkg: CheckpointPackage, context: ModelContext) 
     cp.radiusMeters = pkg.radiusMeters
     cp.requiresLocation = pkg.requiresLocation
     cp.hint = pkg.hint
+    cp.minReferencePhotos = ReferencePhotoRules.effectiveMinimum(stored: pkg.minReferencePhotos ?? 0)
     context.insert(cp)
     return cp
 }

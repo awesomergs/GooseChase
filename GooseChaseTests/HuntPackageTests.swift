@@ -335,3 +335,26 @@ struct HuntModeTests {
         #expect(!LocationPermission.isDenied(.notDetermined))
     }
 }
+
+@MainActor
+@Suite("Min reference photos in the package")
+struct MinPhotosPackageTests {
+    @Test("round-trips, and old packages without it decode as nil (→ base minimum on import)")
+    func roundTrip() throws {
+        let hunt = Hunt(title: "H")
+        let cp = Checkpoint(order: 0, clue: "a", kind: .exactMatch)
+        cp.minReferencePhotos = 4
+        hunt.checkpoints = [cp]
+        let pkg = HuntPackage(hunt: hunt)
+        #expect(pkg.checkpoints[0].minReferencePhotos == 4)
+        let decoded = try JSONDecoder().decode(HuntPackage.self, from: JSONEncoder().encode(pkg))
+        #expect(decoded.checkpoints[0].minReferencePhotos == 4)
+
+        var json = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(pkg)) as? [String: Any])
+        var cps = try #require(json["checkpoints"] as? [[String: Any]])
+        cps[0].removeValue(forKey: "minReferencePhotos")
+        json["checkpoints"] = cps
+        let old = try JSONDecoder().decode(HuntPackage.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(old.checkpoints[0].minReferencePhotos == nil)
+    }
+}

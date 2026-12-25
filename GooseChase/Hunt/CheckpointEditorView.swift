@@ -103,7 +103,7 @@ struct CheckpointEditorView: View {
                             .font(.subheadline)
                             .foregroundStyle(Brand.textSecondary)
                     }
-                } else if checkpoint.referencePrints.count < 3 {
+                } else if checkpoint.referencePrints.count < ReferencePhotoRules.maximum {
                     Button {
                         isEditingText = false
                         showingPicker = true
@@ -134,6 +134,15 @@ struct CheckpointEditorView: View {
                     .padding(.vertical, 2)
                 }
 
+                // Phase 2: why the minimum was raised (calm, explanatory, never blocking saving).
+                if let why = ReferencePhotoRules.explanation(minimum: checkpoint.minReferencePhotos,
+                                                             photoCount: checkpoint.referencePrints.count) {
+                    Label(why, systemImage: "photo.stack")
+                        .font(.subheadline)
+                        .foregroundStyle(Brand.textSecondary)
+                        .padding(.vertical, 2)
+                }
+
                 // Phase 2 step 2: angle nudge (in-between angles, or a different side).
                 if let angleAdvice {
                     Label(angleAdvice.message, systemImage: angleAdvice.symbol)
@@ -145,7 +154,7 @@ struct CheckpointEditorView: View {
             } header: {
                 Text("02 · Add reference photos")
             } footer: {
-                Text("\(checkpoint.referencePrints.count) of 3 added. Try a few angles so the camera can recognize it.")
+                Text("\(checkpoint.referencePrints.count) of \(checkpoint.effectiveMinimumPhotos) needed added (up to \(ReferencePhotoRules.maximum)). Try a few angles so the camera can recognize it.")
                     .foregroundStyle(Brand.textSecondary)
             }
             .listRowBackground(Brand.surface)
@@ -231,6 +240,14 @@ struct CheckpointEditorView: View {
                 }
                 checkpoint.referenceLabels = Array(mergedLabels.prefix(15))
                 qualityWarnings = newWarnings
+                // Phase 2: adaptive minimum. Once there are enough photos, check that each one
+                // would clear against the others; if not, ask for one more (up to 5).
+                let prints = checkpoint.referencePrints
+                let current = checkpoint.minReferencePhotos
+                let raised = await Task.detached {
+                    ReferencePhotoRules.updatedMinimum(forReferencePrints: prints, current: current)
+                }.value
+                checkpoint.minReferencePhotos = raised
                 updateAngleAdvice()
             } catch {
                 errorMessage = "Couldn't process photo — try again."

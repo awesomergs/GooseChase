@@ -27,22 +27,22 @@ struct ReferenceAngleAdviceTests {
         let mid = ReferenceAngleAdvice.advice(forPairwiseDistances: [0.80], photoCount: 2)
         #expect(mid?.kind == .addInBetween(count: 1))
         let high = ReferenceAngleAdvice.advice(forPairwiseDistances: [0.95], photoCount: 2)
-        // Only one free slot with 2 photos under the 3-photo cap, so still 1.
-        #expect(high?.kind == .addInBetween(count: 1))
+        #expect(high?.kind == .addInBetween(count: 2))
     }
 
     @Test("threshold edges")
     func edges() {
         #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [0.7499], photoCount: 2) == nil)
         #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [0.75], photoCount: 2)?.kind == .addInBetween(count: 1))
-        #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [0.90], photoCount: 2)?.kind == .addInBetween(count: 1))
+        #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [0.90], photoCount: 2)?.kind == .addInBetween(count: 2))
     }
 
-    @Test("in-between count never exceeds the free slots; none when full")
+    @Test("in-between count never exceeds the free slots; none when full (5 photos)")
     func roomLimited() {
-        #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [0.95, 0.9, 0.9], photoCount: 3) == nil)
-        // 2 photos leaves exactly 1 free slot, so the count is capped at 1
-        #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [1.2], photoCount: 2)?.kind == .addInBetween(count: 1))
+        #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [0.95, 0.9, 0.9], photoCount: 5) == nil)
+        #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [0.95, 0.9, 0.9], photoCount: 3)?.kind == .addInBetween(count: 2))
+        // 4 photos leaves exactly 1 free slot, so the count is capped at 1
+        #expect(ReferenceAngleAdvice.advice(forPairwiseDistances: [1.2], photoCount: 4)?.kind == .addInBetween(count: 1))
     }
 
     @Test("near-duplicates suggest a different side, and take priority")

@@ -16,12 +16,36 @@ import Testing
 @Suite("Checkpoint model")
 struct CheckpointModelTests {
 
-    @Test("exactMatch is ready only once it has a reference print")
+    @Test("exactMatch is ready only once it has its minimum number of reference prints (3 by default)")
     func exactMatchReadiness() {
         let cp = Checkpoint(order: 0, clue: "Find the blue cup.", kind: .exactMatch)
         #expect(!cp.isReady)
-        cp.referencePrints = [Data([0x01])]
+        cp.referencePrints = [Data([0x01]), Data([0x02])]
+        #expect(!cp.isReady)
+        cp.referencePrints.append(Data([0x03]))
         #expect(cp.isReady)
+    }
+
+    @Test("readiness uses the raised minimum, and hunts received from others only need 1 photo")
+    func readinessUsesEffectiveMinimum() {
+        let cp = Checkpoint(order: 0, clue: "x", kind: .exactMatch)
+        cp.referencePrints = [Data([1]), Data([2]), Data([3])]
+        #expect(cp.isReady)
+        cp.minReferencePhotos = 4
+        #expect(!cp.isReady)
+        #expect(cp.effectiveMinimumPhotos == 4)
+        cp.referencePrints.append(Data([4]))
+        #expect(cp.isReady)
+        cp.minReferencePhotos = 99   // nonsense values are clamped to 5
+        #expect(cp.effectiveMinimumPhotos == 5)
+
+        let hunt = Hunt(title: "H")
+        hunt.isJoined = true
+        let joined = Checkpoint(order: 0, clue: "y", kind: .exactMatch)
+        hunt.checkpoints = [joined]
+        joined.referencePrints = [Data([1])]
+        #expect(joined.isReady)
+        #expect(Checkpoint(order: 1, clue: "z", kind: .exactMatch).minReferencePhotos == 3)
     }
 
     @Test("object is ready only with a non-empty target label")

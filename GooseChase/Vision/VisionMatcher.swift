@@ -75,20 +75,30 @@ nonisolated enum VisionMatcher {
     /// Feature-print distance between every pair of reference photos (empty with fewer than 2
     /// decodable prints). Shared by the threshold heuristic and the Phase 2 angle nudges.
     static func pairwiseDistances(forReferencePrints referencePrints: [Data]) -> [Float] {
+        guard let matrix = pairwiseDistanceMatrix(forReferencePrints: referencePrints) else { return [] }
+        var distances: [Float] = []
+        for i in 0..<matrix.count { for j in (i + 1)..<matrix.count { distances.append(matrix[i][j]) } }
+        return distances
+    }
+
+    /// Symmetric matrix of distances between all decodable reference prints (nil with fewer than
+    /// 2). A pair Vision can't compare is treated as far apart (1.0+) rather than dropped, so a
+    /// failure can only make a check stricter.
+    static func pairwiseDistanceMatrix(forReferencePrints referencePrints: [Data]) -> [[Float]]? {
         let prints = referencePrints.compactMap {
             try? NSKeyedUnarchiver.unarchivedObject(ofClass: VNFeaturePrintObservation.self, from: $0)
         }
-        guard prints.count >= 2 else { return [] }
-        var distances: [Float] = []
+        guard prints.count >= 2 else { return nil }
+        var matrix = [[Float]](repeating: [Float](repeating: 0, count: prints.count), count: prints.count)
         for i in 0..<prints.count {
             for j in (i + 1)..<prints.count {
                 var d: Float = 0
-                if (try? prints[i].computeDistance(&d, to: prints[j])) != nil {
-                    distances.append(d)
-                }
+                let distance: Float = (try? prints[i].computeDistance(&d, to: prints[j])) != nil ? d : 1.0
+                matrix[i][j] = distance
+                matrix[j][i] = distance
             }
         }
-        return distances
+        return matrix
     }
 
     /// The distances-only half of the above, so the math can be unit-tested without needing
