@@ -8,7 +8,7 @@ Unit tests for the pure logic in the app, written with **Swift Testing** (`impor
 |---|---|
 | `RoomCodeTests.swift` | `RoomCode.make()`, alphabet, `joinURL(_:)`, `code(from:)` with valid, lowercase, wrong-scheme/host and malformed links |
 | `VisionMatcherScoreTests.swift` | `VisionMatcher.score(forDistance:)`: bounds, monotonicity, strong/weak cut-offs, the 0.85 clear threshold (distance 0.5325), custom thresholds, NaN |
-| `HuntPackageTests.swift` | `HuntPackage` JSON round-trip, `load(from:)`, `UTType.quarryHunt`; `NearbyMessage` round-trip for every case |
+| `HuntPackageTests.swift` (also Phase 2 hint tests: package round-trip, old packages, session split/total math) | `HuntPackage` JSON round-trip, `load(from:)`, `UTType.quarryHunt`; `NearbyMessage` round-trip for every case |
 | `HelperTests.swift` | `mmss(_:)`, `ordinal(_:)`, `CheckpointKind` raw values, Live Activity `ContentState` round-trip and 4 KB budget |
 | `CheckpointModelTests.swift` | `Checkpoint.isReady`, `kind`, `coordinate`, defaults (model objects without a container) |
 | `RaceSessionTests.swift` | `RaceSession.sorted(_:)`, `LeaderboardRow.format` (delete if you remove `GooseChase/Race/`) |
@@ -19,6 +19,7 @@ Unit tests for the pure logic in the app, written with **Swift Testing** (`impor
 | `SuggestedThresholdTests.swift` | `VisionMatcher.suggestedClearThreshold` (pure, distances in); `VerifyCameraView`'s per-checkpoint policy resolution |
 | `ReferencePhotoQualityTests.swift` | `ReferencePhotoQuality`'s pure warning thresholds, plus its Core Image measurements (brightness, edge strength) against synthetic images — no CoreML needed, unlike feature prints/classification |
 | `ReferenceAngleAdviceTests.swift` | `ReferenceAngleAdvice` thresholds (in-between vs near-duplicate nudges, edges, photo cap) |
+| `ResultsCardTests.swift` | `ResultsCardRenderer` draws the card via ImageRenderer (size, many splits); also writes sample PNGs to `docs/phase2/review/` |
 | `MatchingEvaluationTests.swift` | The Phase 1 evaluation harness itself: skips cleanly with no `EvalData/`, runs end-to-end on a synthetic mini-dataset, detects when this environment can't run Vision/CoreML at all and degrades gracefully instead of failing (see its `visionIsAvailable` doc comment) |
 
 ## Run from Xcode

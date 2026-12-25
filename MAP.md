@@ -98,7 +98,8 @@ ContentView.launch(hunt, startAt) ──► PlayView (3-2-1 countdown) ──►
 | `HuntSession.swift` | `@Observable` play state: current index, split times, cleared/advance guard with 3 s auto-advance, quit; the only caller of `LiveActivityManager`.; Phase 2: optional per-checkpoint hint — `useHint()` reveals it once and `split(elapsed:hintUsed:)` adds `hintPenalty` (30 s) to that split and the total; `hintsUsed`. |
 | `PlayView.swift` | Clue screen on the sky (top bar with End + timer, progress segments, clue card, Snap it), race countdown overlay, camera presentation, `quarry://camera`; module-level `mmss(_:)` and `ordinal(_:)`. Phase 2: glass "Hint" control (confirmation, +30 s) when the checkpoint has a hint. |
 | `CheckpointClearedView.swift` | "Honk! Checkpoint N cleared" screen with thumbnail, split time, Next clue/Finish. |
-| `HuntFinishedView.swift` | Finish screen: total time, per-checkpoint splits, photo grid (or leaderboard when racing), Done. Shows hints used and the penalty. |
+| `HuntFinishedView.swift` | Finish screen: total time, per-checkpoint splits, photo grid (or leaderboard when racing), Done. Shows hints used and the penalty. Glass "Share results" `ShareLink` of the rendered results card. |
+| `ResultsCardView.swift` | Phase 2: `ResultsCardData` (plain values) + `ResultsCardView` (fixed 360×480 sky/grass card: goose, title, total, splits, hints) + `ResultsCardRenderer` (ImageRenderer → UIImage). Plain view so it renders outside a window. |
 | `HuntPackage+SwiftData.swift` | `HuntPackage(hunt:)` and `importHunt(into:)` (upsert by `shareID`). |
 
 ### `GooseChase/Nearby/` (joining + hosting)

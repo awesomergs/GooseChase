@@ -11,6 +11,8 @@ struct HuntFinishedView: View {
     let session: HuntSession
     let onDone: () -> Void
 
+    @State private var cardImage: UIImage?
+
     private let columns = [GridItem(.adaptive(minimum: 90), spacing: 12)]
 
     var body: some View {
@@ -48,6 +50,18 @@ struct HuntFinishedView: View {
             }
             .scrollIndicators(.hidden)
 
+            if let cardImage {
+                ShareLink(
+                    item: Image(uiImage: cardImage),
+                    preview: SharePreview("\(session.hunt.title) results", image: Image(uiImage: cardImage))
+                ) {
+                    Label("Share results", systemImage: "square.and.arrow.up")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 6)
+                }
+                .buttonStyle(.glass)
+            }
+
             Button {
                 onDone()
             } label: {
@@ -61,6 +75,7 @@ struct HuntFinishedView: View {
         .foregroundStyle(.white)
         .background(SkyBackground(grassHeight: 100))
         .fontDesign(.rounded)
+        .task { cardImage = ResultsCardRenderer.image(for: ResultsCardData(session: session)) }
     }
 
     /// A row per checkpoint with the time spent on it.
