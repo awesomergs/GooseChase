@@ -22,6 +22,52 @@ struct MatchPolicyTests {
         #expect(policy.clearThreshold == 0.85)
         #expect(policy.usePerCheckpointThresholds == false)
         #expect(policy.useClassificationSignal == false)
+        #expect(policy.labelBoost == 0.05)
+        #expect(policy.labelBoostFloor == 0.70)
+    }
+}
+
+@MainActor
+@Suite("Label boost (Phase 2 step 1)")
+struct LabelBoostTests {
+    private var on: MatchPolicy { var p = MatchPolicy.default; p.useClassificationSignal = true; return p }
+
+    @Test("boost applies when labels overlap and score >= floor")
+    func boostApplies() {
+        #expect(abs(MatchPipeline.boostedScore(baseScore: 0.80, labelOverlap: true, policy: on) - 0.85) < 1e-9)
+        #expect(abs(MatchPipeline.boostedScore(baseScore: 0.70, labelOverlap: true, policy: on) - 0.75) < 1e-9)
+    }
+
+    @Test("boost is capped at 1.0")
+    func capped() {
+        #expect(MatchPipeline.boostedScore(baseScore: 0.98, labelOverlap: true, policy: on) == 1.0)
+    }
+
+    @Test("no boost below the floor, without overlap, or with classification off")
+    func noBoost() {
+        #expect(MatchPipeline.boostedScore(baseScore: 0.69, labelOverlap: true, policy: on) == 0.69)
+        #expect(MatchPipeline.boostedScore(baseScore: 0.80, labelOverlap: false, policy: on) == 0.80)
+        #expect(MatchPipeline.boostedScore(baseScore: 0.80, labelOverlap: nil, policy: on) == 0.80)
+        #expect(MatchPipeline.boostedScore(baseScore: 0.80, labelOverlap: true, policy: .default) == 0.80)
+    }
+
+    @Test("labels never lower a score, even with a negative boost configured")
+    func neverLowers() {
+        var p = on
+        p.labelBoost = -0.5
+        for base in stride(from: 0.0, through: 1.0, by: 0.05) {
+            for overlap in [true, false, nil] as [Bool?] {
+                #expect(MatchPipeline.boostedScore(baseScore: base, labelOverlap: overlap, policy: p) >= base)
+            }
+        }
+    }
+
+    @Test("default policy never classifies or boosts")
+    func defaultResultUnboosted() throws {
+        let result = try MatchPipeline.evaluateExactMatch(photo: UIImage(), referencePrints: [])
+        #expect(result.labelOverlap == nil)
+        #expect(result.boosted == false)
+        #expect(result.score == result.baseScore)
     }
 }
 

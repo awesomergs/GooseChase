@@ -13,16 +13,30 @@ nonisolated enum MatchPipeline {
 
     struct ExactMatchResult: Sendable {
         let distance: Float
+        /// Final score: `baseScore` plus the label boost when it applied. Equals `baseScore` by default.
         let score: Double
+        /// The visual (feature-print) score before any label boost.
+        let baseScore: Double
         /// nil when classification wasn't run (policy.useClassificationSignal off).
         let labelOverlap: Bool?
+        /// True when the label boost raised `score` above `baseScore`.
+        let boosted: Bool
         let cleared: Bool
+    }
+
+    /// Phase 2 step 1: the label boost as a pure function. Adds `policy.labelBoost` (capped at
+    /// 1.0) only when classification is on, labels overlap, and `baseScore` >= `labelBoostFloor`.
+    /// It never returns less than `baseScore`, so labels can't lower a score or block a match.
+    static func boostedScore(baseScore: Double, labelOverlap: Bool?, policy: MatchPolicy) -> Double {
+        guard policy.useClassificationSignal, labelOverlap == true,
+              baseScore >= policy.labelBoostFloor else { return baseScore }
+        return min(1.0, baseScore + max(0, policy.labelBoost))
     }
 
     /// exactMatch checkpoints: feature-print distance → score → cleared, using `policy`.
     /// With `.default`, this reproduces Phase 0's exact behavior (strong 0.45, weak 1.0,
     /// clear at 0.85) — classification never runs unless `policy.useClassificationSignal` is on,
-    /// in which case label overlap with `referenceLabels` is also required to clear.
+    /// in which case label overlap with `referenceLabels` can add a small boost (never a requirement).
     static func evaluateExactMatch(
         photo: UIImage,
         referencePrints: [Data],
@@ -30,17 +44,24 @@ nonisolated enum MatchPipeline {
         policy: MatchPolicy = .default
     ) throws -> ExactMatchResult {
         let distance = try VisionMatcher.bestDistance(from: photo, to: referencePrints)
-        let score = VisionMatcher.score(forDistance: distance, strong: policy.strong, weak: policy.weak)
-        let scorePasses = score >= policy.clearThreshold
+        let base = VisionMatcher.score(forDistance: distance, strong: policy.strong, weak: policy.weak)
 
         guard policy.useClassificationSignal else {
-            return ExactMatchResult(distance: distance, score: score, labelOverlap: nil, cleared: scorePasses)
+            return ExactMatchResult(distance: distance, score: base, baseScore: base, labelOverlap: nil,
+                                    boosted: false, cleared: base >= policy.clearThreshold)
+        }
+        // Skip the classification call entirely when the boost couldn't apply anyway.
+        guard base >= policy.labelBoostFloor else {
+            return ExactMatchResult(distance: distance, score: base, baseScore: base, labelOverlap: false,
+                                    boosted: false, cleared: base >= policy.clearThreshold)
         }
         let frameLabels = ((try? VisionMatcher.classify(photo)) ?? [])
             .filter { $0.confidence >= policy.classificationConfidence }
             .map(\.label)
         let overlap = !Set(frameLabels).isDisjoint(with: Set(referenceLabels))
-        return ExactMatchResult(distance: distance, score: score, labelOverlap: overlap, cleared: scorePasses && overlap)
+        let final = boostedScore(baseScore: base, labelOverlap: overlap, policy: policy)
+        return ExactMatchResult(distance: distance, score: final, baseScore: base, labelOverlap: overlap,
+                                boosted: final > base, cleared: final >= policy.clearThreshold)
     }
 
     struct ObjectMatchResult: Sendable {

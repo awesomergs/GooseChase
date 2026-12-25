@@ -21,9 +21,15 @@ nonisolated struct MatchPolicy: Sendable, Equatable {
     /// the checkpoint has one. Off by default.
     var usePerCheckpointThresholds: Bool = false
 
-    /// Phase 1 step 4: also require Vision classification label overlap for exactMatch, and
-    /// use classification (instead of "any photo clears") for object checkpoints. Off by default.
+    /// Phase 1 step 4: run Vision classification. For exactMatch it is a *boost* only (Phase 2
+    /// step 1, see `labelBoost`): labels never lower a score or block a match. For object
+    /// checkpoints it replaces "any photo clears" with a label check. Off by default.
     var useClassificationSignal: Bool = false
+    /// Phase 2 step 1: added to an exactMatch score (capped at 1.0) when classification is on,
+    /// the photo's labels overlap the reference labels, and the visual score is already
+    /// >= `labelBoostFloor`. A weak visual match never gets help from labels.
+    var labelBoost: Double = 0.05
+    var labelBoostFloor: Double = 0.70
     /// Minimum confidence for a classification label to count, once useClassificationSignal is on.
     var classificationConfidence: Float = 0.3
 

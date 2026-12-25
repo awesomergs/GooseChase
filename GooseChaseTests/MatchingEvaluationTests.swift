@@ -23,7 +23,7 @@ struct MatchingEvaluationTests {
         let distance: Float
         let score: Double
         /// Phase 1 step 4: whether this attempt clears with MatchPolicy.useClassificationSignal
-        /// on (score AND label overlap both required). nil if classification couldn't run.
+        /// on (label overlap adds a small boost; it's never required). nil if classification couldn't run.
         let clearedWithClassification: Bool?
     }
 
@@ -378,9 +378,13 @@ struct MatchingEvaluationTests {
         if classificationAttempts.isEmpty {
             lines.append("Classification couldn't run for any attempt in this environment.")
         } else {
-            lines.append("Requires both the default score *and* a classification label overlap to clear. Compare against \"Current default\" above.")
+            lines.append("Label overlap adds +\(MatchPolicy.default.labelBoost) to the score when it is already >= \(MatchPolicy.default.labelBoostFloor) (capped at 1.0); labels never lower a score or block a match. Compare against \"Current default\" above (no boost).")
             lines.append("")
             lines.append(confusionTable(classificationConfusion(for: classificationAttempts)))
+            let threshold = MatchPolicy.default.clearThreshold
+            let gained = classificationAttempts.filter { $0.clearedWithClassification == true && $0.score < threshold }
+            lines.append("")
+            lines.append("Boost vs no boost: \(gained.filter(\.expected).count) positive(s) newly cleared (good), \(gained.filter { !$0.expected }.count) negative(s) newly cleared (bad).")
         }
         lines.append("")
         lines.append("## Per-object breakdown (at the current default threshold)")
