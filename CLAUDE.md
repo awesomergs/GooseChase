@@ -7,8 +7,8 @@ MultipeerConnectivity; there's a Live Activity on the Dynamic Island, Lock Scree
 ## Read first
 1. `MAP.md`: every file, what it does, how the flows connect. Use it instead of searching blindly.
 2. `DESIGN.md`: the design system and the Liquid Glass rule (glass is for controls only, never for content cards or backgrounds).
-3. Local planning notes (gitignored, may exist): `NIGHTLY_SUMMARY.md`, `docs/phase0/DEAD_CODE.md`,
-   `docs/phase0/THEME_MERGE_PLAN.md`, `docs/phase0/ISSUES.md`. Current work is **Phase 0** (clean-up), in the order listed there.
+3. Local planning notes (gitignored, may exist): `NIGHTLY_SUMMARY.md` and the `docs/phase0/`, `docs/phase1/`, `docs/phase2/` folders
+   (e.g. `docs/phase0/DEAD_CODE.md`, `docs/phase0/ISSUES.md`, each phase's `REVIEW.md`). Current work is **Phase 2** (hints, results card, location checkpoints, matching boost).
 
 ## Project facts
 - Xcode 26, iOS 26, Swift 5 language mode with **MainActor default isolation** and approachable concurrency.
